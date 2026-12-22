@@ -112,5 +112,5 @@ export function deleteSong(id: string): Promise<void> {
 }
 
 export function reorder(ids: string[]): Promise<StateDTO> {
-  return request<StateDTO>('POST', '/api/admin/queue/reorder', { ids });
+  return request<StateDTO>('POST', '/api/admin/songs/reorder', { ids });
 }
