@@ -21,7 +21,8 @@ export class HttpExceptionFilter implements ExceptionFilter {
         message = body;
       } else if (typeof body === 'object' && body !== null) {
         const m = (body as { message?: string | string[] }).message;
-        message = Array.isArray(m) ? (m[0] ?? message) : (m ?? message);
+        // ValidationPipe trả mảng lỗi ⇒ gộp hết thành 1 chuỗi để người dùng sửa một lần
+        message = Array.isArray(m) ? m.join('. ') || message : (m ?? message);
       }
     } else {
       console.error(exception);

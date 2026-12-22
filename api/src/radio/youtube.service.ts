@@ -26,11 +26,17 @@ export class YoutubeService {
       throw new UnprocessableEntityException('Không tìm thấy video');
     }
 
-    const data = (await res.json()) as {
+    let data: {
       title?: string;
       author_name?: string;
       thumbnail_url?: string;
     };
+    try {
+      data = (await res.json()) as typeof data;
+    } catch {
+      // YouTube trả về thứ không phải JSON ⇒ lỗi phía cổng ngoài (502), không phải 500
+      throw new BadGatewayException('YouTube trả dữ liệu không hợp lệ');
+    }
 
     return {
       youtubeId,

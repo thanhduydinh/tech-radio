@@ -8,10 +8,10 @@ import {
   MaxLength,
 } from 'class-validator';
 
-// Nếu bạn đã khai báo danh sách VOICES ở file khác (vd src/radio/voices.ts),
-// hãy xoá mảng dưới và import vào (nhớ đuôi .js vì dự án dùng ESM):
-// import { VOICES } from '../voices.js';
-export const VOICES = ['vi-VN-HoaiMyNeural', 'vi-VN-NamMinhNeural'] as const;
+import { VOICES } from '../voices.js';
+
+// Lấy id từ danh sách giọng thật (voices.ts) — một nguồn duy nhất, không lệch
+const VOICE_IDS = VOICES.map((v) => v.id);
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
@@ -34,6 +34,6 @@ export class AddSongDto {
   podcastText?: string;
 
   @IsOptional()
-  @IsIn(VOICES, { message: 'Giọng đọc không hợp lệ' })
+  @IsIn(VOICE_IDS, { message: 'Giọng đọc không hợp lệ' })
   voiceId?: string;
 }
