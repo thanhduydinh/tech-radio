@@ -21,6 +21,11 @@ describe('parseYoutubeId', () => {
     'abc',
     'dQw4w9WgXc',
     'https://www.youtube.com/watch?v=dQw4w9WgXc',
+    'ftp://youtu.be/dQw4w9WgXcQ',
+    'javascript://www.youtube.com/watch?v=dQw4w9WgXcQ',
+    'https://evil.com/watch?v=dQw4w9WgXcQ',
+    'https://youtube.com.evil.com/watch?v=dQw4w9WgXcQ',
+    'https://notyoutube.com/watch?v=dQw4w9WgXcQ',
   ])('trả về null với đầu vào không hợp lệ: %s', (bad) => {
     expect(parseYoutubeId(bad)).toBeNull();
   });

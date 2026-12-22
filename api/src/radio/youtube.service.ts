@@ -22,8 +22,14 @@ export class YoutubeService {
       );
     }
 
-    if (!res.ok) {
+    // 400/404: lỗi do video/link của người dùng ⇒ 422
+    if (res.status === 400 || res.status === 404) {
       throw new UnprocessableEntityException('Không tìm thấy video');
+    }
+
+    // 429, 5xx...: YouTube đang lỗi/quá tải ⇒ 502, người dùng thử lại sau
+    if (!res.ok) {
+      throw new BadGatewayException('YouTube đang lỗi, vui lòng thử lại sau');
     }
 
     let data: {
