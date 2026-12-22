@@ -1,0 +1,19 @@
+import { z } from 'zod';
+
+const envSchema = z.object({
+  DATABASE_URL: z.string().min(1, 'DATABASE_URL không được để trống'),
+  ADMIN_PASSWORD: z.string().min(6, 'ADMIN_PASSWORD phải có ít nhất 6 ký tự'),
+  IP_SALT: z.string().default('tech-radio'),
+  GOOGLE_TTS_API_KEY: z.string().optional().default(''),
+});
+
+const parsed = envSchema.safeParse(process.env);
+
+if (!parsed.success) {
+  const details = parsed.error.issues
+    .map((issue) => `${issue.path.join('.') || 'env'}: ${issue.message}`)
+    .join('; ');
+  throw new Error(`Thiếu hoặc sai biến môi trường: ${details}`);
+}
+
+export const env = parsed.data;

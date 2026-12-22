@@ -1,0 +1,56 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"] // rhel-openssl-3.0.x = môi trường Vercel
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum SongStatus {
+  QUEUED
+  PLAYING
+  PLAYED
+  SKIPPED
+  ERROR
+}
+
+enum PlayerMode {
+  STOPPED
+  PLAYING
+  PAUSED
+}
+
+model Song {
+  id            String     @id @default(cuid())
+  youtubeId     String
+  title         String
+  channel       String?
+  thumbnailUrl  String?
+  requesterName String
+  podcastText   String?
+  voiceId       String?
+  podcastAudio  Bytes?
+  podcastMime   String?
+  status        SongStatus @default(QUEUED)
+  position      Int
+  ipHash        String
+  errorReason   String?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+  playedAt      DateTime?
+
+  @@index([status, position])
+  @@index([ipHash, createdAt])
+}
+
+model PlayerState {
+  id            Int        @id @default(1) // chỉ có 1 dòng
+  mode          PlayerMode @default(STOPPED)
+  currentSongId String?
+  startedAt     DateTime?
+  version       Int        @default(0) // tăng mỗi lần có thay đổi ⇒ client biết có cần vẽ lại
+  updatedAt     DateTime   @updatedAt
+}

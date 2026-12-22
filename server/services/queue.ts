@@ -1,0 +1,460 @@
+import type { Prisma } from '@prisma/client';
+import { z } from 'zod';
+import {
+  LIMITS,
+  type NextBody,
+  type SongDTO,
+  type StateDTO,
+  type UpdateSongBody,
+} from '../../shared/types';
+import { prisma } from '../db';
+import { env } from '../env';
+import { hashIp } from '../lib/auth';
+import { fetchOembed, HttpError, parseYoutubeId } from '../lib/youtube';
+import { synthesize } from '../tts/index';
+import { DEFAULT_VOICE_ID, findVoice } from '../tts/voices';
+
+// Select tường minh để không kéo cột podcastAudio (Bytes nặng) và ipHash ở các truy vấn danh sách
+const SONG_SELECT = {
+  id: true,
+  youtubeId: true,
+  title: true,
+  channel: true,
+  thumbnailUrl: true,
+  requesterName: true,
+  podcastText: true,
+  voiceId: true,
+  podcastMime: true,
+  status: true,
+  position: true,
+  errorReason: true,
+  createdAt: true,
+  playedAt: true,
+  updatedAt: true,
+} as const;
+
+type SongRow = Prisma.SongGetPayload<{ select: typeof SONG_SELECT }>;
+
+const addSongSchema = z.object({
+  url: z.string().trim().min(1, 'Link YouTube không được để trống'),
+  requesterName: z
+    .string()
+    .trim()
+    .min(1, 'Tên người gửi không được để trống')
+    .max(LIMITS.requesterName, `Tên người gửi tối đa ${LIMITS.requesterName} ký tự`),
+  podcastText: z
+    .string()
+    .trim()
+    .max(LIMITS.podcastText, `Lời nhắn tối đa ${LIMITS.podcastText} ký tự`)
+    .optional(),
+  voiceId: z.string().trim().min(1).optional(),
+});
+
+const updateSongSchema = z.object({
+  requesterName: z
+    .string()
+    .trim()
+    .min(1, 'Tên người gửi không được để trống')
+    .max(LIMITS.requesterName, `Tên người gửi tối đa ${LIMITS.requesterName} ký tự`)
+    .optional(),
+  podcastText: z
+    .union([
+      z.string().trim().max(LIMITS.podcastText, `Lời nhắn tối đa ${LIMITS.podcastText} ký tự`),
+      z.null(),
+    ])
+    .optional(),
+  voiceId: z.string().trim().min(1).optional(),
+});
+
+// Đảm bảo luôn tồn tại đúng 1 dòng PlayerState (id = 1) trước khi đọc hoặc ghi
+async function ensureState(tx: Prisma.TransactionClient) {
+  return tx.playerState.upsert({
+    where: { id: 1 },
+    create: { id: 1 },
+    update: {},
+  });
+}
+
+function toDTO(song: SongRow): SongDTO {
+  return {
+    id: song.id,
+    youtubeId: song.youtubeId,
+    title: song.title,
+    channel: song.channel,
+    thumbnailUrl: song.thumbnailUrl,
+    requesterName: song.requesterName,
+    podcastText: song.podcastText,
+    voiceId: song.voiceId,
+    voiceName: song.voiceId ? (findVoice(song.voiceId)?.name ?? null) : null,
+    podcastUrl:
+      song.podcastMime != null ? `/api/songs/${song.id}/podcast?v=${song.updatedAt.getTime()}` : null,
+    status: song.status,
+    position: song.position,
+    errorReason: song.errorReason,
+    createdAt: song.createdAt.toISOString(),
+    playedAt: song.playedAt ? song.playedAt.toISOString() : null,
+  };
+}
+
+// Tính mốc 0h hôm nay theo giờ Việt Nam (UTC+7, không có DST)
+function getStartOfTodayVN(now = new Date()): Date {
+  const vnOffsetMs = 7 * 60 * 60 * 1000;
+  const vnNow = new Date(now.getTime() + vnOffsetMs);
+  vnNow.setUTCHours(0, 0, 0, 0);
+  return new Date(vnNow.getTime() - vnOffsetMs);
+}
+
+export async function getState(): Promise<StateDTO> {
+  const state = await ensureState(prisma);
+  const todayStart = getStartOfTodayVN();
+
+  const [current, queue, played] = await Promise.all([
+    state.currentSongId != null
+      ? prisma.song.findUnique({ where: { id: state.currentSongId }, select: SONG_SELECT })
+      : Promise.resolve(null),
+    prisma.song.findMany({
+      where: { status: 'QUEUED' },
+      orderBy: { position: 'asc' },
+      select: SONG_SELECT,
+    }),
+    prisma.song.findMany({
+      where: {
+        status: { in: ['PLAYED', 'SKIPPED', 'ERROR'] },
+        playedAt: { gte: todayStart },
+      },
+      orderBy: { playedAt: 'desc' },
+      take: 50,
+      select: SONG_SELECT,
+    }),
+  ]);
+
+  return {
+    version: state.version,
+    player: {
+      mode: state.mode,
+      currentSongId: state.currentSongId,
+      startedAt: state.startedAt ? state.startedAt.toISOString() : null,
+    },
+    current: current ? toDTO(current) : null,
+    queue: queue.map(toDTO),
+    played: played.map(toDTO),
+  };
+}
+
+export async function addSong(body: unknown, ip: string): Promise<SongDTO> {
+  const parsed = addSongSchema.parse(body);
+  const podcastText = parsed.podcastText && parsed.podcastText.length > 0 ? parsed.podcastText : null;
+  const voiceId = podcastText ? (parsed.voiceId ?? DEFAULT_VOICE_ID) : null;
+
+  const youtubeId = parseYoutubeId(parsed.url);
+  if (!youtubeId) {
+    throw new HttpError(400, 'Link YouTube không hợp lệ');
+  }
+
+  const ipHash = hashIp(ip, env.IP_SALT);
+  const tenMinAgo = new Date(Date.now() - 10 * 60 * 1000);
+  const recentCount = await prisma.song.count({
+    where: { ipHash, createdAt: { gte: tenMinAgo } },
+  });
+  if (recentCount >= LIMITS.songsPerIpPer10Min) {
+    throw new HttpError(429, 'Bạn gửi nhanh quá, thử lại sau ít phút');
+  }
+
+  const duplicate = await prisma.song.findFirst({
+    where: { youtubeId, status: { in: ['QUEUED', 'PLAYING'] } },
+    select: { id: true },
+  });
+  if (duplicate) {
+    throw new HttpError(409, 'Bài này đã có trong hàng chờ');
+  }
+
+  // Gọi mạng (YouTube oEmbed & TTS) NGOÀI transaction để không giữ lock DB lâu khi mạng chậm
+  const preview = await fetchOembed(youtubeId);
+  const tts = podcastText && voiceId ? await synthesize(podcastText, voiceId) : null;
+
+  // Dùng $transaction + tăng PlayerState.version để các client polling phát hiện thay đổi đồng bộ
+  const created = await prisma.$transaction(async (tx) => {
+    const state = await ensureState(tx);
+    const agg = await tx.song.aggregate({
+      where: { status: 'QUEUED' },
+      _max: { position: true },
+    });
+    const position = (agg._max.position ?? 0) + 1;
+    const shouldPlayNow = state.mode === 'PLAYING' && state.currentSongId == null;
+    const now = new Date();
+
+    const song = await tx.song.create({
+      data: {
+        youtubeId,
+        title: preview.title,
+        channel: preview.channel,
+        thumbnailUrl: preview.thumbnailUrl,
+        requesterName: parsed.requesterName,
+        podcastText,
+        voiceId,
+        podcastAudio: tts ? new Uint8Array(tts.audio) : null,
+        podcastMime: tts ? tts.mime : null,
+        status: shouldPlayNow ? 'PLAYING' : 'QUEUED',
+        position,
+        ipHash,
+      },
+      select: SONG_SELECT,
+    });
+
+    await tx.playerState.update({
+      where: { id: 1 },
+      data: shouldPlayNow
+        ? { currentSongId: song.id, startedAt: now, version: { increment: 1 } }
+        : { version: { increment: 1 } },
+    });
+
+    return song;
+  });
+
+  return toDTO(created);
+}
+
+export async function getPodcast(id: string): Promise<{ audio: Buffer; mime: string }> {
+  const song = await prisma.song.findUnique({
+    where: { id },
+    select: { podcastAudio: true, podcastMime: true },
+  });
+  if (!song || !song.podcastAudio || !song.podcastMime) {
+    throw new HttpError(404, 'Không tìm thấy audio podcast');
+  }
+  return {
+    audio: Buffer.from(song.podcastAudio),
+    mime: song.podcastMime,
+  };
+}
+
+export async function start(): Promise<StateDTO> {
+  await prisma.$transaction(async (tx) => {
+    const state = await ensureState(tx);
+    let currentSongId = state.currentSongId;
+    let startedAt = state.startedAt;
+
+    if (currentSongId == null) {
+      const firstQueued = await tx.song.findFirst({
+        where: { status: 'QUEUED' },
+        orderBy: { position: 'asc' },
+        select: { id: true },
+      });
+      if (firstQueued) {
+        await tx.song.update({
+          where: { id: firstQueued.id },
+          data: { status: 'PLAYING' },
+        });
+        currentSongId = firstQueued.id;
+        startedAt = new Date();
+      }
+    }
+
+    await tx.playerState.update({
+      where: { id: 1 },
+      data: {
+        mode: 'PLAYING',
+        currentSongId,
+        startedAt,
+        version: { increment: 1 },
+      },
+    });
+  });
+
+  return getState();
+}
+
+export async function pause(): Promise<StateDTO> {
+  await prisma.$transaction(async (tx) => {
+    await ensureState(tx);
+    await tx.playerState.update({
+      where: { id: 1 },
+      data: {
+        mode: 'PAUSED',
+        version: { increment: 1 },
+      },
+    });
+  });
+
+  return getState();
+}
+
+export async function next(body: NextBody): Promise<StateDTO> {
+  await prisma.$transaction(async (tx) => {
+    const state = await ensureState(tx);
+    // Chống bấm Next 2 lần hoặc 2 tab admin gửi trùng yêu cầu chuyển bài
+    if (state.currentSongId !== body.currentSongId) {
+      return;
+    }
+
+    const now = new Date();
+    await tx.song.update({
+      where: { id: state.currentSongId },
+      data: {
+        status: body.result,
+        playedAt: now,
+        errorReason: body.result === 'ERROR' ? (body.errorReason ?? 'Lỗi phát') : null,
+      },
+    });
+
+    const nextQueued = await tx.song.findFirst({
+      where: { status: 'QUEUED' },
+      orderBy: { position: 'asc' },
+      select: { id: true },
+    });
+
+    if (nextQueued) {
+      await tx.song.update({
+        where: { id: nextQueued.id },
+        data: { status: 'PLAYING' },
+      });
+      await tx.playerState.update({
+        where: { id: 1 },
+        data: {
+          currentSongId: nextQueued.id,
+          startedAt: now,
+          version: { increment: 1 },
+        },
+      });
+    } else {
+      await tx.playerState.update({
+        where: { id: 1 },
+        data: {
+          currentSongId: null,
+          startedAt: null,
+          version: { increment: 1 },
+        },
+      });
+    }
+  });
+
+  return getState();
+}
+
+export async function updateSong(id: string, body: UpdateSongBody): Promise<SongDTO> {
+  const existing = await prisma.song.findUnique({
+    where: { id },
+    select: SONG_SELECT,
+  });
+  if (!existing) {
+    throw new HttpError(404, 'Không tìm thấy bài hát');
+  }
+
+  const parsed = updateSongSchema.parse(body);
+
+  let nextPodcastText: string | null;
+  if (parsed.podcastText === undefined) {
+    nextPodcastText = existing.podcastText;
+  } else if (parsed.podcastText === null || parsed.podcastText === '') {
+    nextPodcastText = null;
+  } else {
+    nextPodcastText = parsed.podcastText;
+  }
+
+  const nextVoiceId = nextPodcastText
+    ? (parsed.voiceId ?? existing.voiceId ?? DEFAULT_VOICE_ID)
+    : null;
+
+  const needsSynthesize =
+    nextPodcastText != null &&
+    (nextPodcastText !== existing.podcastText ||
+      nextVoiceId !== existing.voiceId ||
+      existing.podcastMime == null);
+
+  // Tổng hợp giọng đọc ngoài transaction để tránh giữ lock DB khi gọi Google TTS
+  const tts =
+    needsSynthesize && nextPodcastText && nextVoiceId
+      ? await synthesize(nextPodcastText, nextVoiceId)
+      : null;
+
+  const updated = await prisma.$transaction(async (tx) => {
+    await ensureState(tx);
+
+    const data: Prisma.SongUpdateInput = {
+      requesterName: parsed.requesterName ?? existing.requesterName,
+      podcastText: nextPodcastText,
+      voiceId: nextVoiceId,
+    };
+
+    if (nextPodcastText == null) {
+      data.podcastAudio = null;
+      data.podcastMime = null;
+    } else if (tts) {
+      data.podcastAudio = new Uint8Array(tts.audio);
+      data.podcastMime = tts.mime;
+    }
+
+    const song = await tx.song.update({
+      where: { id },
+      data,
+      select: SONG_SELECT,
+    });
+
+    await tx.playerState.update({
+      where: { id: 1 },
+      data: { version: { increment: 1 } },
+    });
+
+    return song;
+  });
+
+  return toDTO(updated);
+}
+
+export async function deleteSong(id: string): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    const song = await tx.song.findUnique({
+      where: { id },
+      select: { id: true, status: true },
+    });
+    if (!song) {
+      throw new HttpError(404, 'Không tìm thấy bài hát');
+    }
+    if (song.status === 'PLAYING') {
+      throw new HttpError(409, 'Bài đang phát — bấm Bỏ qua trước');
+    }
+
+    await tx.song.delete({ where: { id } });
+    await ensureState(tx);
+    await tx.playerState.update({
+      where: { id: 1 },
+      data: { version: { increment: 1 } },
+    });
+  });
+}
+
+export async function reorder(ids: string[]): Promise<StateDTO> {
+  await prisma.$transaction(async (tx) => {
+    await ensureState(tx);
+    const queued = await tx.song.findMany({
+      where: { status: 'QUEUED' },
+      select: { id: true },
+    });
+
+    const queuedIds = new Set(queued.map((s) => s.id));
+    const uniqueInputIds = new Set(ids);
+    if (
+      ids.length !== queued.length ||
+      uniqueInputIds.size !== queued.length ||
+      ids.some((id) => !queuedIds.has(id))
+    ) {
+      throw new HttpError(400, 'Danh sách đã thay đổi, tải lại trang');
+    }
+
+    await Promise.all(
+      ids.map((id, index) =>
+        tx.song.update({
+          where: { id },
+          data: { position: index + 1 },
+        }),
+      ),
+    );
+
+    await tx.playerState.update({
+      where: { id: 1 },
+      data: { version: { increment: 1 } },
+    });
+  });
+
+  return getState();
+}

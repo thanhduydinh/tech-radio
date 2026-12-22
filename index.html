@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Tech Radio</title>
+  <link rel="stylesheet" href="/src/web/shared/styles.css" />
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <span class="dot"></span> Tech Radio
+      <small style="font-weight:400;color:var(--muted);font-size:12px">podcast &amp; nhạc của Team Tech</small>
+    </div>
+  </header>
+
+  <div class="now" id="now"></div>
+
+  <section class="list">
+    <div class="list-head">
+      <h2>Danh sách bài</h2>
+      <div class="seg">
+        <button class="on" id="tab-queue" type="button">Hàng chờ (0)</button>
+        <button id="tab-played" type="button">Đã phát hôm nay (0)</button>
+      </div>
+      <button class="btn primary" id="openAdd" type="button">＋ Thêm bài</button>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:36px">#</th>
+          <th>Bài hát</th>
+          <th class="col-msg">Lời nhắn podcast</th>
+          <th class="col-voice">Giọng</th>
+          <th>Trạng thái</th>
+          <th class="col-act"></th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </section>
+</div>
+
+<div class="backdrop" id="addModal">
+  <div class="modal">
+    <h3>Thêm bài vào hàng chờ</h3>
+    <div class="field">
+      <label for="f-url">Link YouTube *</label>
+      <input id="f-url" type="url" placeholder="https://www.youtube.com/watch?v=... hoặc https://youtu.be/..." />
+      <div id="yt-preview"></div>
+    </div>
+    <div class="field">
+      <label for="f-name">Tên bạn *</label>
+      <input id="f-name" maxlength="40" placeholder="Vd: Quang Huy" />
+    </div>
+    <div class="field">
+      <label for="f-text">Lời nhắn podcast (AI đọc trước khi phát bài — bỏ trống nếu không cần)</label>
+      <textarea id="f-text" maxlength="300" placeholder="Nhập lời nhắn để AI đọc..."></textarea>
+      <div class="hint"><span>Tối đa 300 ký tự</span><span id="count">0/300</span></div>
+    </div>
+    <div class="field">
+      <label>Chọn giọng đọc — bấm ▶ để nghe thử với đúng lời nhắn của bạn</label>
+      <div class="voices" id="voices"></div>
+    </div>
+    <div class="err-msg" id="form-error"></div>
+    <div class="modal-foot">
+      <button class="btn ghost" id="closeAdd" type="button">Huỷ</button>
+      <button class="btn primary" id="submitAdd" type="button">Thêm vào hàng chờ</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="/src/web/public/main.ts"></script>
+</body>
+</html>

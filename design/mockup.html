@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Tech Radio — mockup</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --panel-2: #1e222b; --line: #2a2f3a;
+    --text: #e8eaf0; --muted: #8b93a7; --accent: #1db954; --accent-2: #17a34a;
+    --warn: #f5a524; --danger: #ef4444; --chip: #232835;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 20px; }
+  header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  .brand { font-weight: 700; font-size: 18px; display: flex; gap: 8px; align-items: center; }
+  .brand .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 12px var(--accent); }
+  .tabs { display: flex; gap: 4px; background: var(--panel); padding: 4px; border-radius: 10px; }
+  .tabs button { background: none; border: 0; color: var(--muted); padding: 6px 14px; border-radius: 8px; cursor: pointer; font: inherit; }
+  .tabs button.on { background: var(--panel-2); color: var(--text); }
+
+  /* Đang phát */
+  .now { display: grid; grid-template-columns: 180px 1fr; gap: 20px; background: linear-gradient(135deg, #1b2a22, var(--panel)); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
+  .cover { width: 180px; aspect-ratio: 16/9; border-radius: 10px; background: #000 center/cover; position: relative; overflow: hidden; }
+  .eq { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 2px; align-items: flex-end; height: 16px; }
+  .eq i { width: 3px; background: var(--accent); animation: eq 0.9s infinite ease-in-out; }
+  .eq i:nth-child(2) { animation-delay: .2s } .eq i:nth-child(3) { animation-delay: .4s } .eq i:nth-child(4) { animation-delay: .1s }
+  @keyframes eq { 0%,100% { height: 4px } 50% { height: 16px } }
+  .label { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); font-weight: 700; }
+  .now h1 { margin: 4px 0 2px; font-size: 22px; }
+  .by { color: var(--muted); }
+  .quote { margin: 10px 0; padding: 8px 12px; border-left: 3px solid var(--accent); background: rgba(255,255,255,.03); border-radius: 0 8px 8px 0; color: #cfd5e2; font-style: italic; }
+  .quote small { display: block; font-style: normal; color: var(--muted); margin-top: 2px; }
+  .bar { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; }
+  .bar .track { flex: 1; height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
+  .bar .fill { width: 42%; height: 100%; background: var(--accent); }
+  .next { margin-top: 14px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .next .chip { background: var(--chip); border-radius: 999px; padding: 4px 12px 4px 4px; display: flex; gap: 8px; align-items: center; font-size: 13px; }
+  .chip .n { width: 22px; height: 22px; border-radius: 50%; background: var(--panel-2); display: grid; place-items: center; font-size: 11px; color: var(--muted); }
+
+  /* Admin player bar */
+  .admin-bar { display: none; margin-top: 14px; gap: 8px; align-items: center; flex-wrap: wrap; }
+  body.admin .admin-bar { display: flex; }
+  .btn { border: 1px solid var(--line); background: var(--panel-2); color: var(--text); padding: 8px 14px; border-radius: 10px; cursor: pointer; font: inherit; display: inline-flex; gap: 6px; align-items: center; }
+  .btn:hover { border-color: #3a4152; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #06140b; font-weight: 600; }
+  .btn.primary:hover { background: var(--accent-2); }
+  .btn.ghost { background: none; }
+  .btn.sm { padding: 4px 10px; font-size: 12px; border-radius: 8px; }
+  .btn.danger { color: var(--danger); }
+  .mini-yt { width: 160px; aspect-ratio: 16/9; background: #000; border-radius: 8px; display: grid; place-items: center; color: #555; font-size: 11px; border: 1px dashed #333; margin-left: auto; }
+
+  /* Bảng */
+  section.list { margin-top: 24px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+  .list-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); gap: 12px; flex-wrap: wrap; }
+  .list-head h2 { margin: 0; font-size: 16px; }
+  .seg { display: flex; gap: 4px; }
+  .seg button { background: var(--chip); border: 0; color: var(--muted); padding: 4px 12px; border-radius: 999px; cursor: pointer; font: inherit; font-size: 13px; }
+  .seg button.on { color: var(--text); background: #2d3445; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 10px 16px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { font-size: 12px; color: var(--muted); font-weight: 500; }
+  tr:last-child td { border-bottom: 0; }
+  tr.playing td { background: rgba(29,185,84,.07); }
+  .song { display: flex; gap: 10px; align-items: center; }
+  .thumb { width: 64px; aspect-ratio: 16/9; border-radius: 6px; background: #000 center/cover; flex: none; }
+  .song b { display: block; font-weight: 600; }
+  .song span { color: var(--muted); font-size: 12px; }
+  .msg { color: #c3c9d6; max-width: 320px; }
+  .voice { font-size: 12px; color: var(--muted); }
+  .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--chip); color: var(--muted); white-space: nowrap; }
+  .badge.play { background: rgba(29,185,84,.15); color: var(--accent); }
+  .badge.wait { background: rgba(245,165,36,.12); color: var(--warn); }
+  .badge.err { background: rgba(239,68,68,.12); color: var(--danger); }
+  .drag { display: none; color: #555; cursor: grab; }
+  .act { display: none; gap: 4px; }
+  body.admin .drag { display: inline; }
+  body.admin .act { display: flex; }
+  .col-act { display: none; }
+  body.admin .col-act { display: table-cell; }
+
+  /* Modal */
+  .backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none; align-items: center; justify-content: center; padding: 20px; }
+  .backdrop.show { display: flex; }
+  .modal { width: 100%; max-width: 520px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
+  .modal h3 { margin: 0 0 14px; }
+  .field { margin-bottom: 12px; }
+  .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .field input, .field textarea, .field select { width: 100%; background: var(--bg); border: 1px solid var(--line); color: var(--text); border-radius: 10px; padding: 9px 12px; font: inherit; }
+  .field textarea { min-height: 90px; resize: vertical; }
+  .hint { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; margin-top: 4px; }
+  .preview-yt { display: flex; gap: 10px; align-items: center; background: var(--bg); border-radius: 10px; padding: 8px; margin-top: 6px; }
+  .voices { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .voice-opt { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+  .voice-opt.on { border-color: var(--accent); background: rgba(29,185,84,.08); }
+  .voice-opt b { font-size: 13px; } .voice-opt span { display: block; font-size: 11px; color: var(--muted); }
+  .play-mini { width: 28px; height: 28px; border-radius: 50%; border: 0; background: var(--chip); color: var(--text); cursor: pointer; flex: none; }
+  .play-mini:hover { background: var(--accent); color: #06140b; }
+  .modal-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  .note { font-size: 12px; color: var(--muted); margin-top: 16px; text-align: center; }
+
+  @media (max-width: 720px) {
+    .now { grid-template-columns: 1fr; } .cover { width: 100%; }
+    .col-msg, .col-voice { display: none; }
+    .voices { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand"><span class="dot"></span> Tech Radio <small style="font-weight:400;color:var(--muted);font-size:12px">podcast &amp; nhạc của Team Tech</small></div>
+    <div class="tabs">
+      <button class="on" data-view="public">Trang chung</button>
+      <button data-view="admin">Admin (máy loa)</button>
+    </div>
+  </header>
+
+  <!-- ĐANG PHÁT -->
+  <div class="now">
+    <div class="cover" style="background-image:url(https://i.ytimg.com/vi/JGwWNGJdvx8/hqdefault.jpg)">
+      <div class="eq"><i></i><i></i><i></i><i></i></div>
+    </div>
+    <div>
+      <div class="label">Đang phát</div>
+      <h1>Ed Sheeran — Shape of You</h1>
+      <div class="by">Người gửi: <b>Minh Anh</b> · giọng đọc: Nữ 1 (Wavenet A)</div>
+      <div class="quote">“Gửi cả team một chút năng lượng chiều thứ Hai, deadline sắp tới rồi cố lên nhé!”<small>Đã đọc podcast trước bài</small></div>
+      <div class="bar"><span>1:42</span><div class="track"><div class="fill"></div></div><span>3:53</span></div>
+      <div class="next">
+        <span class="label" style="color:var(--muted)">Tiếp theo</span>
+        <span class="chip"><span class="n">1</span>Sơn Tùng M-TP — Nơi này có anh</span>
+        <span class="chip"><span class="n">2</span>Vũ — Lạ lùng</span>
+        <span class="chip"><span class="n">3</span>Coldplay — Viva la Vida</span>
+      </div>
+      <div class="admin-bar">
+        <button class="btn primary">▶ Bắt đầu phát</button>
+        <button class="btn">⏸ Tạm dừng</button>
+        <button class="btn">⏭ Bỏ qua</button>
+        <button class="btn ghost">🔊 Âm lượng podcast 80%</button>
+        <div class="mini-yt">YouTube player (nhỏ)</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- DANH SÁCH -->
+  <section class="list">
+    <div class="list-head">
+      <h2>Danh sách bài</h2>
+      <div class="seg">
+        <button class="on">Hàng chờ (4)</button>
+        <button>Đã phát hôm nay (7)</button>
+      </div>
+      <button class="btn primary" id="openAdd">＋ Thêm bài</button>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:36px">#</th><th>Bài hát</th><th class="col-msg">Lời nhắn podcast</th><th class="col-voice">Giọng</th><th>Trạng thái</th><th class="col-act"></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr class="playing">
+          <td>▶</td>
+          <td><div class="song"><div class="thumb" style="background-image:url(https://i.ytimg.com/vi/JGwWNGJdvx8/hqdefault.jpg)"></div><div><b>Shape of You</b><span>Minh Anh · 14:02</span></div></div></td>
+          <td class="col-msg msg">Gửi cả team một chút năng lượng chiều thứ Hai…</td>
+          <td class="col-voice voice">Nữ 1</td>
+          <td><span class="badge play">Đang phát</span></td>
+          <td class="col-act"><div class="act"><button class="btn sm">Sửa</button></div></td>
+        </tr>
+        <tr>
+          <td><span class="drag">⠿</span> 1</td>
+          <td><div class="song"><div class="thumb" style="background-image:url(https://i.ytimg.com/vi/FN7ALfpGxiI/hqdefault.jpg)"></div><div><b>Nơi này có anh</b><span>Quang Huy · 14:05</span></div></div></td>
+          <td class="col-msg msg">Tặng chị Trang đã test xuyên đêm cho bản release 🙏</td>
+          <td class="col-voice voice">Nam 2</td>
+          <td><span class="badge wait">Chờ</span></td>
+          <td class="col-act"><div class="act"><button class="btn sm">Sửa</button><button class="btn sm danger">Xoá</button></div></td>
+        </tr>
+        <tr>
+          <td><span class="drag">⠿</span> 2</td>
+          <td><div class="song"><div class="thumb" style="background-image:url(https://i.ytimg.com/vi/ADO3o2bmUSM/hqdefault.jpg)"></div><div><b>Lạ lùng</b><span>Thành · 14:11</span></div></div></td>
+          <td class="col-msg msg" style="color:var(--muted)">— không có lời nhắn —</td>
+          <td class="col-voice voice">—</td>
+          <td><span class="badge wait">Chờ</span></td>
+          <td class="col-act"><div class="act"><button class="btn sm">Sửa</button><button class="btn sm danger">Xoá</button></div></td>
+        </tr>
+        <tr>
+          <td><span class="drag">⠿</span> 3</td>
+          <td><div class="song"><div class="thumb" style="background-image:url(https://i.ytimg.com/vi/dvgZkm1xWPE/hqdefault.jpg)"></div><div><b>Viva la Vida</b><span>Hà My · 14:20</span></div></div></td>
+          <td class="col-msg msg">Bài này cho team BE, chúc API không còn 500 😄</td>
+          <td class="col-voice voice">Nữ 3</td>
+          <td><span class="badge wait">Chờ</span></td>
+          <td class="col-act"><div class="act"><button class="btn sm">Sửa</button><button class="btn sm danger">Xoá</button></div></td>
+        </tr>
+        <tr>
+          <td><span class="drag">⠿</span> 4</td>
+          <td><div class="song"><div class="thumb"></div><div><b>(video không cho nhúng)</b><span>Tuấn · 14:24</span></div></div></td>
+          <td class="col-msg msg">…</td>
+          <td class="col-voice voice">Nam 1</td>
+          <td><span class="badge err">Lỗi — sẽ bỏ qua</span></td>
+          <td class="col-act"><div class="act"><button class="btn sm danger">Xoá</button></div></td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+  <p class="note">Mockup tĩnh — dữ liệu giả. Nút "Nghe thử" ở đây dùng giọng có sẵn của trình duyệt; bản thật sẽ gọi giọng AI từ server.</p>
+</div>
+
+<!-- MODAL THÊM BÀI -->
+<div class="backdrop" id="addModal">
+  <div class="modal">
+    <h3>Thêm bài vào hàng chờ</h3>
+    <div class="field">
+      <label>Link YouTube *</label>
+      <input value="https://youtu.be/FN7ALfpGxiI" />
+      <div class="preview-yt"><div class="thumb" style="background-image:url(https://i.ytimg.com/vi/FN7ALfpGxiI/hqdefault.jpg)"></div><div><b>SƠN TÙNG M-TP | NƠI NÀY CÓ ANH</b><div class="voice">Đã nhận diện bài ✓</div></div></div>
+    </div>
+    <div class="field">
+      <label>Tên bạn *</label>
+      <input placeholder="Vd: Quang Huy" value="Quang Huy" />
+    </div>
+    <div class="field">
+      <label>Lời nhắn podcast (AI đọc trước khi phát bài — bỏ trống nếu không cần)</label>
+      <textarea id="ptext">Tặng chị Trang đã test xuyên đêm cho bản release. Cảm ơn chị nhiều!</textarea>
+      <div class="hint"><span>Tối đa 300 ký tự</span><span id="count">66/300</span></div>
+    </div>
+    <div class="field">
+      <label>Chọn giọng đọc — bấm ▶ để nghe thử với đúng lời nhắn của bạn</label>
+      <div class="voices" id="voices"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn ghost" id="closeAdd">Huỷ</button>
+      <button class="btn primary">Thêm vào hàng chờ</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // Chuyển chế độ xem
+  document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+    document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+    document.body.classList.toggle('admin', b.dataset.view === 'admin');
+  });
+
+  // Modal
+  const modal = document.getElementById('addModal');
+  document.getElementById('openAdd').onclick = () => modal.classList.add('show');
+  document.getElementById('closeAdd').onclick = () => modal.classList.remove('show');
+  modal.onclick = e => { if (e.target === modal) modal.classList.remove('show'); };
+
+  const ta = document.getElementById('ptext');
+  ta.oninput = () => document.getElementById('count').textContent = ta.value.length + '/300';
+
+  // Danh sách giọng (bản thật lấy từ GET /api/voices)
+  const VOICES = [
+    { id: 'vi-VN-Wavenet-A', name: 'Nữ 1', desc: 'Wavenet · trẻ trung', pitch: 1.1 },
+    { id: 'vi-VN-Wavenet-B', name: 'Nam 1', desc: 'Wavenet · trầm ấm', pitch: 0.8 },
+    { id: 'vi-VN-Wavenet-C', name: 'Nữ 2', desc: 'Wavenet · nhẹ nhàng', pitch: 1.2 },
+    { id: 'vi-VN-Wavenet-D', name: 'Nam 2', desc: 'Wavenet · rõ ràng', pitch: 0.9 },
+    { id: 'vi-VN-Neural2-A', name: 'Nữ 3', desc: 'Neural2 · tự nhiên', pitch: 1.0 },
+    { id: 'vi-VN-Neural2-D', name: 'Nam 3', desc: 'Neural2 · tự nhiên', pitch: 0.85 },
+  ];
+  let picked = VOICES[0].id;
+  const box = document.getElementById('voices');
+  function renderVoices() {
+    box.innerHTML = VOICES.map(v => `
+      <div class="voice-opt ${v.id === picked ? 'on' : ''}" data-id="${v.id}">
+        <div><b>${v.name}</b><span>${v.desc}</span></div>
+        <button class="play-mini" data-play="${v.id}" title="Nghe thử">▶</button>
+      </div>`).join('');
+  }
+  renderVoices();
+  box.onclick = e => {
+    const play = e.target.closest('[data-play]');
+    if (play) {
+      e.stopPropagation();
+      const v = VOICES.find(x => x.id === play.dataset.play);
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(ta.value || 'Xin chào cả team');
+      u.lang = 'vi-VN'; u.pitch = v.pitch;
+      const vi = speechSynthesis.getVoices().find(x => x.lang.startsWith('vi'));
+      if (vi) u.voice = vi;
+      speechSynthesis.speak(u);
+      return;
+    }
+    const opt = e.target.closest('.voice-opt');
+    if (opt) { picked = opt.dataset.id; renderVoices(); }
+  };
+</script>
+</body>
+</html>
