@@ -1,10 +1,28 @@
-import { Controller, Get } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Post,
+  Query,
+  Req,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import type { FastifyRequest } from 'fastify';
+import { AddSongDto } from './dto/add-song.dto.js';
+import { SongsService } from './songs.service.js';
 import { StateService } from './state.service.js';
 import { VOICES } from './voices.js';
+import { YoutubeService } from './youtube.service.js';
+import { parseYoutubeId } from './youtube.util.js';
 
 @Controller()
 export class RadioController {
-  constructor(private readonly stateService: StateService) {}
+  constructor(
+    private readonly stateService: StateService,
+    private readonly youtubeService: YoutubeService,
+    private readonly songsService: SongsService,
+  ) {}
 
   @Get('voices')
   getVoices() {
@@ -14,5 +32,24 @@ export class RadioController {
   @Get('state')
   getState() {
     return this.stateService.getState();
+  }
+
+  @Get('youtube/preview')
+  previewYoutube(@Query('url') url?: string) {
+    if (!url?.trim()) {
+      throw new BadRequestException('Thiếu tham số url');
+    }
+
+    const youtubeId = parseYoutubeId(url);
+    if (!youtubeId) {
+      throw new UnprocessableEntityException('Link YouTube không hợp lệ');
+    }
+
+    return this.youtubeService.fetchOembed(youtubeId);
+  }
+
+  @Post('songs')
+  addSong(@Body() dto: AddSongDto, @Req() req: FastifyRequest) {
+    return this.songsService.addSong(dto, req.ip);
   }
 }

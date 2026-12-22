@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, MoreThanOrEqual, Repository } from 'typeorm';
 import { PlayerState } from './player-state.entity.js';
 import { Song, SongStatus } from './song.entity.js';
-import { findVoice } from './voices.js';
+import { toSongDto } from './song.dto.js';
 
 function startOfTodayVn(): Date {
   const vnOffsetMs = 7 * 60 * 60 * 1000;
@@ -19,23 +19,6 @@ export class StateService {
     @InjectRepository(PlayerState)
     private readonly playerStates: Repository<PlayerState>,
   ) {}
-
-  toSongDto(s: Song) {
-    // podcastAudio, ipHash có select: false nên không được nạp từ DB
-    const { podcastMime, updatedAt, createdAt, playedAt, ...rest } = s;
-
-    const voice = s.voiceId ? findVoice(s.voiceId) : undefined;
-
-    return {
-      ...rest,
-      voiceName: voice?.name ?? null,
-      podcastUrl: podcastMime
-        ? `/api/songs/${s.id}/podcast?v=${updatedAt.getTime()}`
-        : null,
-      createdAt: createdAt.toISOString(),
-      playedAt: playedAt ? playedAt.toISOString() : null,
-    };
-  }
 
   async getState() {
     const [playerState, queueRows, playedRows] = await Promise.all([
@@ -67,10 +50,10 @@ export class StateService {
           : null,
       },
       current: playerState?.currentSong
-        ? this.toSongDto(playerState.currentSong)
+        ? toSongDto(playerState.currentSong)
         : null,
-      queue: queueRows.map((s) => this.toSongDto(s)),
-      played: playedRows.map((s) => this.toSongDto(s)),
+      queue: queueRows.map(toSongDto),
+      played: playedRows.map(toSongDto),
     };
   }
 }
