@@ -62,7 +62,8 @@ export function getVoices(): Promise<Voice[]> {
 }
 
 export function previewYoutube(url: string): Promise<YoutubePreviewDTO> {
-  return request<YoutubePreviewDTO>('POST', '/api/youtube/preview', { url });
+  // Route server là GET /api/youtube/preview?url=… (chỉ đọc, không đổi dữ liệu)
+  return request<YoutubePreviewDTO>('GET', `/api/youtube/preview?url=${encodeURIComponent(url)}`);
 }
 
 export function addSong(body: AddSongBody): Promise<SongDTO> {

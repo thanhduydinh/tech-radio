@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseYoutubeId } from './youtube';
+import { parseYoutubeId } from './youtube.js';
 
 describe('parseYoutubeId', () => {
   const validCases: Array<[string, string]> = [

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mockSynthesize } from './mock';
+import { mockSynthesize } from './mock.js';
 
 describe('mockSynthesize', () => {
   it.each([

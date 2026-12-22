@@ -169,7 +169,7 @@ export class RadioPlayer {
       this.audio.volume = this.volume / 100;
 
       const startSongPhase = () => {
-        if (this.currentSong?.id !== song.id) return;
+        if (this.currentSong?.id !== song.id || this.phase !== 'podcast') return;
         this.audio.onended = null;
         this.audio.onerror = null;
         this.setPhase('song');
@@ -178,8 +178,11 @@ export class RadioPlayer {
 
       this.audio.onended = startSongPhase;
       this.audio.onerror = startSongPhase;
-      void this.audio.play().catch(() => {
-        // Autoplay or decode failure: fall back to YouTube if still on this song
+      void this.audio.play().catch((err: unknown) => {
+        // Trình duyệt chặn tự phát (NotAllowedError) hoặc không đọc được file (NotSupportedError) ⇒ bỏ podcast,
+        // phát luôn bài nhạc thay vì kẹt ở phần podcast. AbortError (do bấm Tạm dừng / đổi bài) thì bỏ qua.
+        const name = err instanceof DOMException ? err.name : '';
+        if (name === 'NotAllowedError' || name === 'NotSupportedError') startSongPhase();
       });
       return;
     }

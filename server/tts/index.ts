@@ -1,8 +1,8 @@
-import { env } from '../env';
-import { HttpError } from '../lib/youtube';
-import { googleSynthesize } from './google';
-import { mockSynthesize } from './mock';
-import { findVoice } from './voices';
+import { env } from '../env.js';
+import { HttpError } from '../lib/youtube.js';
+import { googleSynthesize } from './google.js';
+import { mockSynthesize } from './mock.js';
+import { findVoice } from './voices.js';
 
 export async function synthesize(
   text: string,

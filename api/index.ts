@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import buildApp from '../server/app';
+import buildApp from '../server/app.js';
 
 const app = buildApp(); // tạo 1 lần, instance serverless được tái dùng giữa các request
 

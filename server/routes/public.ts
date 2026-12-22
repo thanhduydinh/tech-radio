@@ -1,13 +1,13 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { LIMITS } from '../../shared/types';
-import { env } from '../env';
-import { hashIp } from '../lib/auth';
-import { createRateLimiter } from '../lib/rate-limit';
-import { fetchOembed, HttpError, parseYoutubeId } from '../lib/youtube';
-import { addSong, getPodcast, getState } from '../services/queue';
-import { synthesize } from '../tts/index';
-import { VOICES } from '../tts/voices';
+import { LIMITS } from '../../shared/types.js';
+import { env } from '../env.js';
+import { hashIp } from '../lib/auth.js';
+import { createRateLimiter } from '../lib/rate-limit.js';
+import { fetchOembed, HttpError, parseYoutubeId } from '../lib/youtube.js';
+import { addSong, getPodcast, getState } from '../services/queue.js';
+import { synthesize } from '../tts/index.js';
+import { VOICES } from '../tts/voices.js';
 
 const previewQuerySchema = z.object({
   url: z.string().trim().min(1, 'Thiếu link YouTube'),

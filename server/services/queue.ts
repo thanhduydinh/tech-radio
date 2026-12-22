@@ -6,13 +6,13 @@ import {
   type SongDTO,
   type StateDTO,
   type UpdateSongBody,
-} from '../../shared/types';
-import { prisma } from '../db';
-import { env } from '../env';
-import { hashIp } from '../lib/auth';
-import { fetchOembed, HttpError, parseYoutubeId } from '../lib/youtube';
-import { synthesize } from '../tts/index';
-import { DEFAULT_VOICE_ID, findVoice } from '../tts/voices';
+} from '../../shared/types.js';
+import { prisma } from '../db.js';
+import { env } from '../env.js';
+import { hashIp } from '../lib/auth.js';
+import { fetchOembed, HttpError, parseYoutubeId } from '../lib/youtube.js';
+import { synthesize } from '../tts/index.js';
+import { DEFAULT_VOICE_ID, findVoice } from '../tts/voices.js';
 
 // Select tường minh để không kéo cột podcastAudio (Bytes nặng) và ipHash ở các truy vấn danh sách
 const SONG_SELECT = {
@@ -66,13 +66,14 @@ const updateSongSchema = z.object({
   voiceId: z.string().trim().min(1).optional(),
 });
 
-// Đảm bảo luôn tồn tại đúng 1 dòng PlayerState (id = 1) trước khi đọc hoặc ghi
-async function ensureState(tx: Prisma.TransactionClient) {
-  return tx.playerState.upsert({
-    where: { id: 1 },
-    create: { id: 1 },
-    update: {},
-  });
+// Đảm bảo có dòng PlayerState (id = 1) rồi KHOÁ nó cho tới hết transaction (SELECT … FOR UPDATE).
+// Vì sao: Postgres mặc định READ COMMITTED — 2 transaction chạy song song vẫn cùng đọc được giá trị cũ
+// (vd 2 lệnh "Bỏ qua" cùng thấy currentSongId = X) rồi cùng ghi ⇒ lệch dữ liệu. Mọi thao tác GHI đều đi qua
+// hàm này ⇒ transaction thứ hai phải chờ cái đầu commit, rồi mới đọc được trạng thái mới nhất.
+async function lockState(tx: Prisma.TransactionClient) {
+  await tx.playerState.upsert({ where: { id: 1 }, create: { id: 1 }, update: {} });
+  await tx.$queryRaw`SELECT id FROM "PlayerState" WHERE id = 1 FOR UPDATE`;
+  return tx.playerState.findUniqueOrThrow({ where: { id: 1 } });
 }
 
 function toDTO(song: SongRow): SongDTO {
@@ -105,7 +106,14 @@ function getStartOfTodayVN(now = new Date()): Date {
 }
 
 export async function getState(): Promise<StateDTO> {
-  const state = await ensureState(prisma);
+  // Chỉ ĐỌC: route này bị poll 3 s/lần bởi mọi người đang mở trang ⇒ không được ghi DB ở đây.
+  // Chưa có dòng PlayerState (DB mới) thì coi như trình phát đang dừng.
+  const state = (await prisma.playerState.findUnique({ where: { id: 1 } })) ?? {
+    mode: 'STOPPED' as const,
+    currentSongId: null,
+    startedAt: null,
+    version: 0,
+  };
   const todayStart = getStartOfTodayVN();
 
   const [current, queue, played] = await Promise.all([
@@ -174,7 +182,15 @@ export async function addSong(body: unknown, ip: string): Promise<SongDTO> {
 
   // Dùng $transaction + tăng PlayerState.version để các client polling phát hiện thay đổi đồng bộ
   const created = await prisma.$transaction(async (tx) => {
-    const state = await ensureState(tx);
+    const state = await lockState(tx);
+    // Kiểm trùng lần nữa sau khi khoá: 2 người gửi cùng 1 link cùng lúc đều qua được lần kiểm ở trên
+    const dupLocked = await tx.song.findFirst({
+      where: { youtubeId, status: { in: ['QUEUED', 'PLAYING'] } },
+      select: { id: true },
+    });
+    if (dupLocked) {
+      throw new HttpError(409, 'Bài này đã có trong hàng chờ');
+    }
     const agg = await tx.song.aggregate({
       where: { status: 'QUEUED' },
       _max: { position: true },
@@ -230,7 +246,7 @@ export async function getPodcast(id: string): Promise<{ audio: Buffer; mime: str
 
 export async function start(): Promise<StateDTO> {
   await prisma.$transaction(async (tx) => {
-    const state = await ensureState(tx);
+    const state = await lockState(tx);
     let currentSongId = state.currentSongId;
     let startedAt = state.startedAt;
 
@@ -266,7 +282,7 @@ export async function start(): Promise<StateDTO> {
 
 export async function pause(): Promise<StateDTO> {
   await prisma.$transaction(async (tx) => {
-    await ensureState(tx);
+    await lockState(tx);
     await tx.playerState.update({
       where: { id: 1 },
       data: {
@@ -281,7 +297,7 @@ export async function pause(): Promise<StateDTO> {
 
 export async function next(body: NextBody): Promise<StateDTO> {
   await prisma.$transaction(async (tx) => {
-    const state = await ensureState(tx);
+    const state = await lockState(tx);
     // Chống bấm Next 2 lần hoặc 2 tab admin gửi trùng yêu cầu chuyển bài
     if (state.currentSongId !== body.currentSongId) {
       return;
@@ -368,7 +384,7 @@ export async function updateSong(id: string, body: UpdateSongBody): Promise<Song
       : null;
 
   const updated = await prisma.$transaction(async (tx) => {
-    await ensureState(tx);
+    await lockState(tx);
 
     const data: Prisma.SongUpdateInput = {
       requesterName: parsed.requesterName ?? existing.requesterName,
@@ -403,6 +419,7 @@ export async function updateSong(id: string, body: UpdateSongBody): Promise<Song
 
 export async function deleteSong(id: string): Promise<void> {
   await prisma.$transaction(async (tx) => {
+    await lockState(tx); // khoá TRƯỚC khi đọc status: tránh xoá đúng lúc bài vừa được chuyển sang PLAYING
     const song = await tx.song.findUnique({
       where: { id },
       select: { id: true, status: true },
@@ -415,7 +432,6 @@ export async function deleteSong(id: string): Promise<void> {
     }
 
     await tx.song.delete({ where: { id } });
-    await ensureState(tx);
     await tx.playerState.update({
       where: { id: 1 },
       data: { version: { increment: 1 } },
@@ -425,7 +441,7 @@ export async function deleteSong(id: string): Promise<void> {
 
 export async function reorder(ids: string[]): Promise<StateDTO> {
   await prisma.$transaction(async (tx) => {
-    await ensureState(tx);
+    await lockState(tx);
     const queued = await tx.song.findMany({
       where: { status: 'QUEUED' },
       select: { id: true },

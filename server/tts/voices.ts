@@ -1,4 +1,4 @@
-import type { Voice } from '../../shared/types';
+import type { Voice } from '../../shared/types.js';
 
 export const VOICES: Voice[] = [
   { id: 'vi-VN-Wavenet-A', name: 'Nữ 1', desc: 'Wavenet · trẻ trung', gender: 'female' },

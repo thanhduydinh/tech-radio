@@ -1,4 +1,4 @@
-import type { YoutubePreviewDTO } from '../../shared/types';
+import type { YoutubePreviewDTO } from '../../shared/types.js';
 
 export class HttpError extends Error {
   constructor(

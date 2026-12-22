@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkPassword, hashIp, signAdminToken, verifyAdminToken } from './auth';
+import { checkPassword, hashIp, signAdminToken, verifyAdminToken } from './auth.js';
 
 describe('auth helpers', () => {
   const secret = 'super-secret-key';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createRateLimiter } from './rate-limit';
+import { createRateLimiter } from './rate-limit.js';
 
 describe('createRateLimiter', () => {
   it('cho phép đủ limit lần trong cửa sổ, chặn lần kế và mở lại khi hết cửa sổ', () => {

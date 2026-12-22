@@ -1,4 +1,4 @@
-import { HttpError } from '../lib/youtube';
+import { HttpError } from '../lib/youtube.js';
 
 interface GoogleTtsResponse {
   audioContent?: string;

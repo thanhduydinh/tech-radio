@@ -94,7 +94,6 @@ export function renderNow(el: HTMLElement, state: StateDTO): void {
       ${quoteHtml}
       <div class="bar">
         <span>đã phát <span data-elapsed>${fmtElapsed(state.player.startedAt)}</span></span>
-        <div class="track"><div class="fill"></div></div>
       </div>
       ${renderNextChips(state.queue)}
     </div>

@@ -62,8 +62,6 @@ header { display: flex; align-items: center; justify-content: space-between; mar
 }
 .quote small { display: block; font-style: normal; color: var(--muted); margin-top: 2px; }
 .bar { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; }
-.bar .track { flex: 1; height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
-.bar .fill { width: 42%; height: 100%; background: var(--accent); }
 .next { margin-top: 14px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .next .chip { background: var(--chip); border-radius: 999px; padding: 4px 12px 4px 4px; display: flex; gap: 8px; align-items: center; font-size: 13px; }
 .chip .n { width: 22px; height: 22px; border-radius: 50%; background: var(--panel-2); display: grid; place-items: center; font-size: 11px; color: var(--muted); }

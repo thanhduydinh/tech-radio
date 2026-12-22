@@ -1,10 +1,10 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import type { UpdateSongBody } from '../../shared/types';
-import { env } from '../env';
-import { checkPassword, signAdminToken, verifyAdminToken } from '../lib/auth';
-import { HttpError } from '../lib/youtube';
-import { deleteSong, next, pause, reorder, start, updateSong } from '../services/queue';
+import type { UpdateSongBody } from '../../shared/types.js';
+import { env } from '../env.js';
+import { checkPassword, signAdminToken, verifyAdminToken } from '../lib/auth.js';
+import { HttpError } from '../lib/youtube.js';
+import { deleteSong, next, pause, reorder, start, updateSong } from '../services/queue.js';
 
 const loginSchema = z.object({
   password: z.string().min(1, 'Thiếu mật khẩu'),
