@@ -25,7 +25,15 @@ export class HttpExceptionFilter implements ExceptionFilter {
         message = Array.isArray(m) ? m.join('. ') || message : (m ?? message);
       }
     } else {
-      console.error(exception);
+      // Lỗi Fastify (JSON hỏng, body quá lớn...) không phải HttpException nhưng
+      // có statusCode 4xx ⇒ giữ status đó, chỉ báo câu chung chung
+      const code = (exception as { statusCode?: unknown } | null)?.statusCode;
+      if (typeof code === 'number' && code >= 400 && code < 500) {
+        status = code;
+        message = 'Yêu cầu không hợp lệ';
+      } else {
+        console.error(exception);
+      }
     }
 
     reply.status(status).send({ error: message });
