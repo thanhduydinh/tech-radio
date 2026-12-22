@@ -4,6 +4,7 @@ import {
   JoinColumn,
   ManyToOne,
   PrimaryColumn,
+  type Relation,
   UpdateDateColumn,
 } from 'typeorm';
 import { Song } from './song.entity.js';
@@ -32,7 +33,7 @@ export class PlayerState {
 
   @ManyToOne(() => Song, { nullable: true, onDelete: 'SET NULL' })
   @JoinColumn({ name: 'current_song_id' })
-  currentSong!: Song | null;
+  currentSong!: Relation<Song> | null;
 
   @Column({ name: 'started_at', type: 'timestamptz', nullable: true })
   startedAt!: Date | null;

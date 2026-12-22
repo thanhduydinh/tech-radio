@@ -21,17 +21,8 @@ export class StateService {
   ) {}
 
   toSongDto(s: Song) {
-    const {
-      podcastAudio,
-      podcastMime,
-      ipHash,
-      updatedAt,
-      createdAt,
-      playedAt,
-      ...rest
-    } = s;
-    void podcastAudio;
-    void ipHash;
+    // podcastAudio, ipHash có select: false nên không được nạp từ DB
+    const { podcastMime, updatedAt, createdAt, playedAt, ...rest } = s;
 
     const voice = s.voiceId ? findVoice(s.voiceId) : undefined;
 

@@ -17,6 +17,7 @@ export enum SongStatus {
 
 @Entity('songs')
 @Index(['status', 'position'])
+@Index(['ipHash', 'createdAt'])
 export class Song {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
@@ -47,7 +48,12 @@ export class Song {
   @Column({ name: 'voice_id', type: 'varchar', length: 40, nullable: true })
   voiceId!: string | null;
 
-  @Column({ name: 'podcast_audio', type: 'bytea', nullable: true })
+  @Column({
+    name: 'podcast_audio',
+    type: 'bytea',
+    nullable: true,
+    select: false,
+  })
   podcastAudio!: Buffer | null;
 
   @Column({ name: 'podcast_mime', type: 'varchar', length: 20, nullable: true })
@@ -64,7 +70,7 @@ export class Song {
   @Column({ type: 'int' })
   position!: number;
 
-  @Column({ name: 'ip_hash', type: 'char', length: 32 })
+  @Column({ name: 'ip_hash', type: 'char', length: 32, select: false })
   ipHash!: string;
 
   @Column({
