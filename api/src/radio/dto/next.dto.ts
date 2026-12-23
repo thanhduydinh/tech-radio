@@ -12,6 +12,7 @@ export class NextDto {
   result!: 'PLAYED' | 'SKIPPED' | 'ERROR';
 
   @IsOptional()
+  @Transform(trim)
   @IsString()
   @MaxLength(200)
   errorReason?: string;
