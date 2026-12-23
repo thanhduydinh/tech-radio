@@ -1,0 +1,94 @@
+import { Injectable } from '@nestjs/common';
+import { DataSource } from 'typeorm';
+import { StateService } from './state.service.js';
+import { PlayerMode, PlayerState } from './player-state.entity.js';
+import { Song, SongStatus } from './song.entity.js';
+import { NextDto } from './dto/next.dto.js';
+import { lockPlayerState } from './player-lock.js';
+
+// PlayerService: chỉ GHI (start / pause / next), luôn chạy trong transaction có khoá.
+// Phần ĐỌC (gom state cho FE polling) đã có ở StateService — không viết lại ở đây.
+@Injectable()
+export class PlayerService {
+  constructor(
+    // DataSource: "cổng" tới DB, dùng để mở transaction: this.ds.transaction(...)
+    private readonly ds: DataSource,
+    // StateService: ghi xong thì gọi getState() để trả StateDTO mới nhất cho FE
+    private readonly stateService: StateService,
+  ) {}
+
+  async start() {
+    await this.ds.transaction(async (manager) => {
+      const ps = await lockPlayerState(manager);
+
+      if (ps.currentSongId === null) {
+        const song = await manager.findOne(Song, {
+          where: { status: SongStatus.QUEUED },
+          order: { position: 'ASC', createdAt: 'ASC' },
+        });
+
+        if (song) {
+          song.status = SongStatus.PLAYING;
+          ps.currentSongId = song.id;
+          ps.startedAt = new Date();
+          await manager.save(song);
+        }
+      }
+
+      ps.mode = PlayerMode.PLAYING;
+      ps.version++;
+      await manager.save(ps);
+    });
+    return this.stateService.getState();
+  }
+
+  async pause() {
+    await this.ds.transaction(async (manager) => {
+      const ps = await lockPlayerState(manager);
+      ps.mode = PlayerMode.PAUSED;
+      ps.version++;
+      await manager.save(ps);
+    });
+    return this.stateService.getState();
+  }
+
+  async next(dto: NextDto) {
+    await this.ds.transaction(async (manager) => {
+      const ps = await lockPlayerState(manager);
+
+      if (ps.currentSongId !== dto.currentSongId) {
+        return; // FE gửi nhầm songId, bỏ qua
+      }
+
+      const old = await manager.findOneOrFail(Song, {
+        where: { id: dto.currentSongId },
+      });
+      old.status = dto.result as SongStatus;
+      old.playedAt = new Date();
+      old.errorReason =
+        dto.result === 'ERROR' ? dto.errorReason?.trim() || 'Lỗi phát' : null;
+      await manager.save(old);
+
+      const nextSong = await manager.findOne(Song, {
+        where: { status: SongStatus.QUEUED },
+        order: { position: 'ASC', createdAt: 'ASC' },
+      });
+
+      if (nextSong) {
+        nextSong.status = SongStatus.PLAYING;
+        ps.currentSongId = nextSong.id;
+        ps.startedAt = new Date();
+        await manager.save(nextSong);
+      } else {
+        ps.currentSongId = null;
+        ps.startedAt = null;
+        ps.mode = PlayerMode.STOPPED;
+      }
+
+      ps.version++;
+      await manager.save(ps);
+    });
+
+    return this.stateService.getState();
+  }
+}
