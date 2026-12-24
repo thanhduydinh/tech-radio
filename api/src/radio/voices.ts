@@ -5,46 +5,23 @@ export interface Voice {
   gender: 'female' | 'male';
 }
 
+// Giọng tiếng Việt của Microsoft Edge TTS (tts.service.ts)
 export const VOICES: Voice[] = [
   {
-    id: 'vi-VN-Wavenet-A',
-    name: 'Nữ 1',
-    desc: 'Wavenet · trẻ trung',
+    id: 'vi-VN-HoaiMyNeural',
+    name: 'Hoài My',
+    desc: 'Nữ · Edge neural',
     gender: 'female',
   },
   {
-    id: 'vi-VN-Wavenet-B',
-    name: 'Nam 1',
-    desc: 'Wavenet · trầm ấm',
-    gender: 'male',
-  },
-  {
-    id: 'vi-VN-Wavenet-C',
-    name: 'Nữ 2',
-    desc: 'Wavenet · nhẹ nhàng',
-    gender: 'female',
-  },
-  {
-    id: 'vi-VN-Wavenet-D',
-    name: 'Nam 2',
-    desc: 'Wavenet · rõ ràng',
-    gender: 'male',
-  },
-  {
-    id: 'vi-VN-Neural2-A',
-    name: 'Nữ 3',
-    desc: 'Neural2 · tự nhiên',
-    gender: 'female',
-  },
-  {
-    id: 'vi-VN-Neural2-D',
-    name: 'Nam 3',
-    desc: 'Neural2 · tự nhiên',
+    id: 'vi-VN-NamMinhNeural',
+    name: 'Nam Minh',
+    desc: 'Nam · Edge neural',
     gender: 'male',
   },
 ];
 
-export const DEFAULT_VOICE_ID = 'vi-VN-Wavenet-A';
+export const DEFAULT_VOICE_ID = 'vi-VN-HoaiMyNeural';
 
 export function findVoice(id: string | null | undefined): Voice | undefined {
   if (!id) return undefined;
