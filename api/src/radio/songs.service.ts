@@ -18,7 +18,6 @@ import { YoutubeService } from './youtube.service.js';
 import { parseYoutubeId } from './youtube.util.js';
 import { StateService } from './state.service.js';
 import { ConfigService } from '@nestjs/config';
-import { TtsService } from './tts.service.js';
 
 const RATE_LIMIT = 3; // bài
 const RATE_WINDOW_MS = 10 * 60 * 1000; // 10 phút
@@ -30,7 +29,6 @@ export class SongsService {
     private readonly youtubeService: YoutubeService,
     private readonly stateService: StateService,
     private readonly config: ConfigService,
-    private readonly ttsService: TtsService,
   ) {}
 
   private hashIp(ip: string): string {
@@ -70,13 +68,6 @@ export class SongsService {
       ? dto.voiceId?.trim() || DEFAULT_VOICE_ID
       : null;
 
-    // 3b. Tạo giọng đọc NGOÀI transaction (gọi mạng vài giây, không giữ khoá DB).
-    //     Lỗi ⇒ 502, bài không được thêm (người gửi bỏ lời nhắn là gửi được)
-    const tts =
-      podcastText && voiceId
-        ? await this.ttsService.synthesize(podcastText, voiceId)
-        : null;
-
     // ---- TRONG transaction: nhanh, có khoá ----
     return this.ds.transaction(async (manager) => {
       // 3. Khoá dòng player_state đầu tiên
@@ -109,8 +100,6 @@ export class SongsService {
         requesterName: dto.requesterName.trim(),
         podcastText,
         voiceId,
-        podcastAudio: tts?.audio ?? null,
-        podcastMime: tts?.mime ?? null,
         status: autoPlay ? SongStatus.PLAYING : SongStatus.QUEUED,
         position: (max ?? 0) + 1,
         ipHash,
@@ -127,18 +116,6 @@ export class SongsService {
 
       return toSongDto(saved);
     });
-  }
-
-  async getPodcast(id: string) {
-    // podcastAudio có select: false ⇒ phải select tường minh
-    const song = await this.ds.manager.findOne(Song, {
-      where: { id },
-      select: { id: true, podcastAudio: true, podcastMime: true },
-    });
-    if (!song?.podcastAudio || !song.podcastMime) {
-      throw new NotFoundException('Bài này không có lời nhắn');
-    }
-    return { audio: song.podcastAudio, mime: song.podcastMime };
   }
 
   async removeSong(id: string) {
