@@ -6,11 +6,14 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  UseGuards,
 } from '@nestjs/common';
 import { SongsService } from './songs.service.js';
 import { ReorderDto } from './dto/reorder.dto.js';
+import { AdminGuard } from '../auth/admin.guard.js';
 
 // 'admin/songs' + prefix toàn cục 'api' (main.ts) ⇒ /api/admin/songs/...
+@UseGuards(AdminGuard)
 @Controller('admin/songs')
 export class AdminSongsController {
   constructor(private readonly songsService: SongsService) {}

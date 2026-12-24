@@ -2,10 +2,12 @@ import { createHash } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
+  HttpException,
+  HttpStatus,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { DataSource, In } from 'typeorm';
+import { DataSource, In, MoreThanOrEqual } from 'typeorm';
 import { AddSongDto } from './dto/add-song.dto.js';
 import { lockPlayerState } from './player-lock.js';
 import { PlayerMode } from './player-state.entity.js';
@@ -15,6 +17,10 @@ import { DEFAULT_VOICE_ID } from './voices.js';
 import { YoutubeService } from './youtube.service.js';
 import { parseYoutubeId } from './youtube.util.js';
 import { StateService } from './state.service.js';
+import { ConfigService } from '@nestjs/config';
+
+const RATE_LIMIT = 3; // bài
+const RATE_WINDOW_MS = 10 * 60 * 1000; // 10 phút
 
 @Injectable()
 export class SongsService {
@@ -22,7 +28,16 @@ export class SongsService {
     private readonly ds: DataSource,
     private readonly youtubeService: YoutubeService,
     private readonly stateService: StateService,
+    private readonly config: ConfigService,
   ) {}
+
+  private hashIp(ip: string): string {
+    const salt = this.config.getOrThrow<string>('IP_SALT');
+    return createHash('sha256')
+      .update(salt + ':' + ip)
+      .digest('hex')
+      .slice(0, 32);
+  }
 
   async addSong(dto: AddSongDto, ip: string) {
     // ---- NGOÀI transaction: việc chậm / không đụng DB ----
@@ -32,17 +47,26 @@ export class SongsService {
       throw new BadRequestException('Link YouTube không hợp lệ');
     }
 
-    // 2. Gọi oEmbed TRƯỚC khi chạm DB (lỗi mạng/video tự ném 422 / 502)
+    // 2. Chặn spam TRƯỚC khi gọi YouTube: tối đa RATE_LIMIT bài / RATE_WINDOW_MS / IP
+    const ipHash = this.hashIp(ip || 'unknown');
+    const since = new Date(Date.now() - RATE_WINDOW_MS);
+    const recent = await this.ds.manager.count(Song, {
+      where: { ipHash, createdAt: MoreThanOrEqual(since) },
+    });
+    if (recent >= RATE_LIMIT) {
+      throw new HttpException(
+        'Bạn gửi nhanh quá, thử lại sau ít phút',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
+    // 3. Gọi oEmbed TRƯỚC khi chạm transaction (lỗi mạng/video tự ném 422 / 502)
     const oembed = await this.youtubeService.fetchOembed(youtubeId);
 
     const podcastText = dto.podcastText?.trim() || null;
     const voiceId = podcastText
       ? dto.voiceId?.trim() || DEFAULT_VOICE_ID
       : null;
-    const ipHash = createHash('sha256')
-      .update(ip || 'unknown')
-      .digest('hex')
-      .slice(0, 32);
 
     // ---- TRONG transaction: nhanh, có khoá ----
     return this.ds.transaction(async (manager) => {

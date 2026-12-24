@@ -11,7 +11,7 @@ async function bootstrap() {
   // Fastify thay cho Express (nhanh hơn, giống ems-api)
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
-    new FastifyAdapter(),
+    new FastifyAdapter({ trustProxy: true }),
   );
   // mọi route bắt đầu bằng /api — khớp proxy /api của Vite bên web/
   app.setGlobalPrefix('api');
