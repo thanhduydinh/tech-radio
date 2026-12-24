@@ -5,7 +5,7 @@ import { AdminGuard } from '../auth/admin.guard.js';
 
 // PlayerController: nhận request điều khiển máy phát, gọi PlayerService, trả StateDTO mới nhất.
 // 'admin/player' + prefix toàn cục 'api' (main.ts) ⇒ /api/admin/player/...
-// Chưa gắn guard — Phần 4 sẽ thêm AdminGuard.
+// Gắn AdminGuard: chỉ admin có vé JWT mới gọi được.
 
 @UseGuards(AdminGuard)
 @Controller('admin/player')
