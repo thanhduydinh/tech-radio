@@ -367,8 +367,9 @@ export async function updateSong(id: string, body: UpdateSongBody): Promise<Song
     nextPodcastText = parsed.podcastText;
   }
 
+  // Bài cũ có thể còn id giọng không còn trong danh sách (Google cũ) ⇒ về giọng mặc định thay vì báo 400
   const nextVoiceId = nextPodcastText
-    ? (parsed.voiceId ?? existing.voiceId ?? DEFAULT_VOICE_ID)
+    ? (parsed.voiceId ?? (findVoice(existing.voiceId) ? existing.voiceId : null) ?? DEFAULT_VOICE_ID)
     : null;
 
   const needsSynthesize =
