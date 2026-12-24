@@ -16,7 +16,7 @@ Trang phát nhạc YouTube theo yêu cầu cho Team Tech, có giọng đọc AI 
    - `DATABASE_URL` / `DIRECT_URL`: chuỗi kết nối Postgres local (vd `postgresql://postgres:dev@127.0.0.1:5432/tech_radio`).
    - `ADMIN_PASSWORD`: mật khẩu đăng nhập `/admin` (tối thiểu 6 ký tự).
    - `IP_SALT`: chuỗi ngẫu nhiên dùng để hash IP (chống spam thêm bài / nghe thử mà không lưu IP thô).
-   - `GOOGLE_TTS_API_KEY`: bỏ trống nếu chưa có key (hệ thống tự dùng âm thanh giả lập WAV tiếng bíp).
+   - `TTS_PROVIDER`: `edge` (mặc định — giọng Microsoft Edge TTS miễn phí, không cần key, cần mạng; Edge lỗi thì tự dùng giọng Google Dịch) hoặc `mock` (tiếng bíp giả lập, chạy offline).
 
 2. Cài package & chạy migration lần đầu:
    ```bash
@@ -59,7 +59,7 @@ Trang phát nhạc YouTube theo yêu cầu cho Team Tech, có giọng đọc AI 
    - `DIRECT_URL`
    - `ADMIN_PASSWORD`
    - `IP_SALT`
-   - `GOOGLE_TTS_API_KEY` (tuỳ chọn)
+   - `TTS_PROVIDER` (tuỳ chọn, mặc định `edge`)
 
 ## Vận hành máy loa
 
