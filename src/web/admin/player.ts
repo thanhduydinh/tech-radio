@@ -64,8 +64,8 @@ export class RadioPlayer {
     const createPlayer = () => {
       if (this.yt || !window.YT?.Player) return;
       this.yt = new window.YT.Player('yt', {
-        width: 320,
-        height: 180,
+        width: '100%',
+        height: '100%',
         playerVars: { autoplay: 0, controls: 1, playsinline: 1 },
         events: {
           onReady: () => {

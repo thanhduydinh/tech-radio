@@ -106,7 +106,7 @@ function getStartOfTodayVN(now = new Date()): Date {
 }
 
 export async function getState(): Promise<StateDTO> {
-  // Chỉ ĐỌC: route này bị poll 3 s/lần bởi mọi người đang mở trang ⇒ không được ghi DB ở đây.
+  // Chỉ ĐỌC: route này bị poll liên tục bởi mọi người đang mở trang ⇒ không được ghi DB ở đây.
   // Chưa có dòng PlayerState (DB mới) thì coi như trình phát đang dừng.
   const state = (await prisma.playerState.findUnique({ where: { id: 1 } })) ?? {
     mode: 'STOPPED' as const,
@@ -161,11 +161,21 @@ export async function addSong(body: unknown, ip: string): Promise<SongDTO> {
 
   const ipHash = hashIp(ip, env.IP_SALT);
   const tenMinAgo = new Date(Date.now() - 10 * 60 * 1000);
-  const recentCount = await prisma.song.count({
-    where: { ipHash, createdAt: { gte: tenMinAgo } },
-  });
-  if (recentCount >= LIMITS.songsPerIpPer10Min) {
+  const recentFromIp = { ipHash, createdAt: { gte: tenMinAgo } };
+  const [senderCount, ipCount] = await Promise.all([
+    prisma.song.count({
+      where: {
+        ...recentFromIp,
+        requesterName: { equals: parsed.requesterName, mode: 'insensitive' },
+      },
+    }),
+    prisma.song.count({ where: recentFromIp }),
+  ]);
+  if (senderCount >= LIMITS.songsPerSenderPer10Min) {
     throw new HttpError(429, 'Bạn gửi nhanh quá, thử lại sau ít phút');
+  }
+  if (ipCount >= LIMITS.songsPerIpPer10Min) {
+    throw new HttpError(429, 'Mạng này đang gửi quá nhiều bài, thử lại sau ít phút');
   }
 
   const duplicate = await prisma.song.findFirst({

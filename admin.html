@@ -4,61 +4,60 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Tech Radio — Admin</title>
+  <meta name="theme-color" content="#c9cec7" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700&family=JetBrains+Mono:wght@400;700&display=swap" />
   <link rel="stylesheet" href="/src/web/shared/styles.css" />
 </head>
 <body class="is-admin">
 <div id="login" class="login">
-  <h2>Admin Tech Radio</h2>
-  <p>Nhập mật khẩu để điều khiển máy phát loa</p>
+  <h1>Tech Radio</h1>
+  <p>Trang điều khiển máy loa</p>
   <div class="field">
     <label for="pw">Mật khẩu</label>
     <input id="pw" type="password" placeholder="Nhập mật khẩu admin" />
   </div>
-  <div class="err-msg" id="loginError"></div>
-  <button class="btn primary" id="loginBtn" type="button" style="width:100%;justify-content:center;margin-top:8px">Đăng nhập</button>
+  <div class="err-msg" role="alert" id="loginError"></div>
+  <button class="btn primary" id="loginBtn" type="button">Đăng nhập</button>
 </div>
 
 <div class="wrap" id="adminApp" style="display:none">
-  <header>
-    <div class="brand">
-      <span class="dot"></span> Tech Radio
-      <small style="font-weight:400;color:var(--muted);font-size:12px">podcast &amp; nhạc của Team Tech</small>
+  <section class="radio" aria-label="Đài phát">
+    <div class="radio-top">
+      <div class="speaker video"><div id="yt"></div></div>
+      <div class="display" id="now"></div>
     </div>
-  </header>
-
-  <div class="now" id="now"></div>
-
-  <div class="admin-bar">
-    <button class="btn primary" id="btnStart" type="button">▶ Bắt đầu phát</button>
-    <button class="btn" id="btnPause" type="button">⏸ Tạm dừng</button>
-    <button class="btn" id="btnSkip" type="button">⏭ Bỏ qua</button>
-    <label class="vol" for="podVol">
-      🔊 Âm lượng podcast
-      <input id="podVol" type="range" min="0" max="100" value="80" />
-    </label>
-    <span class="player-status" id="playerStatus">Đang dừng</span>
-    <div class="mini-yt"><div id="yt"></div></div>
-    <audio id="podcast" preload="auto"></audio>
-  </div>
+    <div class="radio-bottom">
+      <div class="dial" id="dial"></div>
+      <button class="knob" id="openAdd" type="button">Gửi bài</button>
+    </div>
+    <div class="controls">
+      <button class="btn primary" id="btnStart" type="button">Bắt đầu phát</button>
+      <button class="btn" id="btnPause" type="button">Tạm dừng</button>
+      <button class="btn" id="btnSkip" type="button">Bỏ qua</button>
+      <label class="vol" for="podVol">
+        Âm lượng lời nhắn
+        <input id="podVol" type="range" min="0" max="100" value="80" />
+      </label>
+      <span class="player-status" id="playerStatus" role="status">Đang dừng</span>
+      <audio id="podcast" preload="auto"></audio>
+    </div>
+  </section>
 
   <section class="list">
-    <div class="list-head">
-      <h2>Danh sách bài</h2>
-      <div class="seg">
-        <button class="on" id="tab-queue" type="button">Hàng chờ (0)</button>
-        <button id="tab-played" type="button">Đã phát hôm nay (0)</button>
-      </div>
-      <button class="btn primary" id="openAdd" type="button">＋ Thêm bài</button>
+    <div class="tabs">
+      <button class="on" id="tab-queue" type="button">Sắp lên sóng (0)</button>
+      <button id="tab-played" type="button">Đã phát hôm nay (0)</button>
     </div>
     <table>
-      <thead>
+      <thead class="sr-only">
         <tr>
-          <th style="width:36px">#</th>
+          <th>Thứ tự</th>
           <th>Bài hát</th>
-          <th class="col-msg">Lời nhắn podcast</th>
-          <th class="col-voice">Giọng</th>
-          <th>Trạng thái</th>
-          <th class="col-act"></th>
+          <th>Lời nhắn</th>
+          <th>Người gửi</th>
+          <th class="col-act">Thao tác</th>
         </tr>
       </thead>
       <tbody id="rows"></tbody>
@@ -67,51 +66,51 @@
 </div>
 
 <div class="backdrop" id="addModal">
-  <div class="modal">
-    <h3>Thêm bài vào hàng chờ</h3>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="add-title">
+    <h2 id="add-title">Gửi bài</h2>
     <div class="field">
-      <label for="f-url">Link YouTube *</label>
+      <label for="f-url">Link YouTube</label>
       <input id="f-url" type="url" placeholder="https://www.youtube.com/watch?v=... hoặc https://youtu.be/..." />
       <div id="yt-preview"></div>
     </div>
     <div class="field">
-      <label for="f-name">Tên bạn *</label>
+      <label for="f-name">Tên bạn</label>
       <input id="f-name" maxlength="40" placeholder="Vd: Quang Huy" />
     </div>
     <div class="field">
-      <label for="f-text">Lời nhắn podcast (AI đọc trước khi phát bài — bỏ trống nếu không cần)</label>
+      <label for="f-text">Lời nhắn, AI đọc trước khi phát bài (không bắt buộc)</label>
       <textarea id="f-text" maxlength="300" placeholder="Nhập lời nhắn để AI đọc..."></textarea>
       <div class="hint"><span>Tối đa 300 ký tự</span><span id="count">0/300</span></div>
     </div>
     <div class="field">
-      <label>Chọn giọng đọc — bấm ▶ để nghe thử với đúng lời nhắn của bạn</label>
+      <div class="field-label">Giọng đọc</div>
       <div class="voices" id="voices"></div>
     </div>
-    <div class="err-msg" id="form-error"></div>
+    <div class="err-msg" role="alert" id="form-error"></div>
     <div class="modal-foot">
       <button class="btn ghost" id="closeAdd" type="button">Huỷ</button>
-      <button class="btn primary" id="submitAdd" type="button">Thêm vào hàng chờ</button>
+      <button class="btn primary" id="submitAdd" type="button">Gửi bài</button>
     </div>
   </div>
 </div>
 
 <div class="backdrop" id="editModal">
-  <div class="modal">
-    <h3>Sửa bài trong hàng chờ</h3>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="edit-title">
+    <h2 id="edit-title">Sửa bài</h2>
     <div class="field">
-      <label for="e-name">Tên người gửi *</label>
+      <label for="e-name">Tên người gửi</label>
       <input id="e-name" maxlength="40" />
     </div>
     <div class="field">
-      <label for="e-text">Lời nhắn podcast</label>
+      <label for="e-text">Lời nhắn</label>
       <textarea id="e-text" maxlength="300"></textarea>
       <div class="hint"><span>Tối đa 300 ký tự</span><span id="e-count">0/300</span></div>
     </div>
     <div class="field">
-      <label>Chọn giọng đọc — bấm ▶ để nghe thử</label>
+      <div class="field-label">Giọng đọc</div>
       <div class="voices" id="e-voices"></div>
     </div>
-    <div class="err-msg" id="edit-error"></div>
+    <div class="err-msg" role="alert" id="edit-error"></div>
     <div class="modal-foot">
       <button class="btn ghost" id="closeEdit" type="button">Huỷ</button>
       <button class="btn primary" id="saveEdit" type="button">Lưu thay đổi</button>
