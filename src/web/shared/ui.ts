@@ -68,7 +68,7 @@ export function renderNow(el: HTMLElement, state: StateDTO): void {
   // startedAt không dịch theo lúc tạm dừng ⇒ chỉ hiện đồng hồ khi đang phát
   const clock = playing ? `<span data-elapsed>${fmtElapsed(state.player.startedAt)}</span>` : '';
   const quoteHtml = song.podcastText
-    ? `<p class="quote">“${esc(song.podcastText)}”${song.voiceName ? ` <small>Giọng ${esc(song.voiceName)}</small>` : ''}</p>`
+    ? `<div class="quote"><p title="${esc(song.podcastText)}">“${esc(song.podcastText)}”</p>${song.voiceName ? `<small>Giọng ${esc(song.voiceName)}</small>` : ''}</div>`
     : '';
 
   el.innerHTML = `
@@ -130,6 +130,28 @@ export function renderArt(el: HTMLElement, state: StateDTO): void {
   setArt(el, state.current);
 }
 
+const MINI_SPACE = 72; // chỗ dành cho thanh thu gọn, khớp scroll-padding-top trong styles.css
+const MIN_SCROLL = 40; // nhích ít hơn mức này thì để yên
+
+// Không để trang dừng lưng chừng ở khung radio: cuộn xuống thì trượt hẳn tới danh sách, cuộn lên thì về lại radio.
+// Màn hình thấp hơn khung radio thì vẫn cuộn tự do tới hết khung, để không lỡ nút nào.
+function bindScrollSettle(): void {
+  const radio = document.querySelector('.radio') as HTMLElement;
+  const list = document.querySelector('.list') as HTMLElement;
+  let restY = window.scrollY;
+
+  document.addEventListener('scrollend', () => {
+    const y = window.scrollY;
+    const delta = y - restY;
+    restY = y;
+    const listY = list.getBoundingClientRect().top + y - MINI_SPACE;
+    const radioEndY = Math.max(0, radio.getBoundingClientRect().bottom + y + 16 - window.innerHeight);
+    if (y <= radioEndY || y >= listY - 1 || Math.abs(delta) < MIN_SCROLL) return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({ top: delta > 0 ? listY : radioEndY, behavior: reduced ? 'auto' : 'smooth' });
+  });
+}
+
 // Thanh thu gọn ghim trên cùng khi đã cuộn qua radio. Trình phát YouTube không bị di chuyển nên nhạc không ngắt
 export function bindMini(): (state: StateDTO) => void {
   const mini = document.getElementById('mini') as HTMLElement;
@@ -139,7 +161,9 @@ export function bindMini(): (state: StateDTO) => void {
   const playBtn = document.getElementById('miniPlay') as HTMLButtonElement | null;
   ensureEq(document.getElementById('miniEq') as HTMLElement, 16);
 
-  // Mốc là phần ảnh + tên bài, không phải cả khung: danh sách ngắn thì trang không cuộn qua hết khung được
+  bindScrollSettle();
+
+  // Mốc là phần ảnh + tên bài
   new IntersectionObserver(
     ([entry]) => mini.classList.toggle('show', !entry.isIntersecting && entry.boundingClientRect.bottom < 80),
     { rootMargin: '-64px 0px 0px 0px' },
@@ -194,7 +218,7 @@ export function renderRows(
         : '';
       const id = esc(song.id);
       const msgCell = song.podcastText
-        ? `<td class="col-msg">${esc(song.podcastText)}</td>`
+        ? `<td class="col-msg"><p title="${esc(song.podcastText)}">${esc(song.podcastText)}</p></td>`
         : '<td class="col-msg none">Không có lời nhắn</td>';
 
       const replayBtn =

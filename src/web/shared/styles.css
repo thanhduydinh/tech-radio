@@ -81,7 +81,10 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 }
 .by { margin-top: 8px; font-size: 18px; color: var(--screen-muted); }
 .by b { font-weight: 600; color: var(--screen-text); }
-.quote { margin: 0; font-size: 18px; }
+.quote { font-size: 18px; }
+/* Lời nhắn dài thì cắt bằng "…", rê chuột vào để xem đủ */
+.quote p, .col-msg p { margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.col-msg p { -webkit-line-clamp: 2; }
 .quote small { font-size: 14px; color: var(--screen-muted); white-space: nowrap; }
 
 /* Cột sóng */
@@ -136,7 +139,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   border-bottom: 2px solid var(--ink);
   transform: translateY(-100%);
   visibility: hidden;
-  transition: transform .2s ease, visibility .2s;
+  transition: transform .35s cubic-bezier(.22, 1, .36, 1), visibility .35s;
 }
 .mini.show { transform: none; visibility: visible; }
 .mini-in { max-width: 1184px; margin: 0 auto; padding: 8px 32px; display: flex; align-items: center; gap: 16px; }
@@ -150,7 +153,8 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .mini .btn { flex: none; }
 
 /* Danh sách */
-.list { margin-top: 40px; }
+/* Luôn cao đủ một màn hình để danh sách ngắn vẫn cuộn lên sát thanh thu gọn */
+.list { margin-top: 40px; min-height: calc(100vh - 72px); }
 .tabs { display: flex; flex-wrap: wrap; gap: 8px 28px; align-items: baseline; padding-bottom: 10px; }
 .tabs button { min-height: 44px; padding: 0; border: 0; background: none; color: var(--muted); text-decoration: underline; text-underline-offset: 4px; }
 .tabs button.on { color: var(--ink); font-size: 24px; font-weight: 700; text-decoration: none; }
