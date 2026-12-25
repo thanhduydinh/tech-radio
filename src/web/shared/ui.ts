@@ -316,6 +316,7 @@ export function bindAddSongModal(opts: {
     }
     stopPreviewAudio();
     btn.disabled = true;
+    btn.textContent = '…'; // giọng Gemini mất khoảng 10 giây
     try {
       const text = textInput.value.trim() || DEFAULT_PREVIEW_TEXT;
       const blob = await previewTts(text, voiceId);
@@ -330,6 +331,7 @@ export function bindAddSongModal(opts: {
       await audio.play();
     } catch (err) {
       stopPreviewAudio();
+      btn.textContent = '▶';
       toast(err instanceof Error ? err.message : 'Không phát được giọng đọc', 'err');
     } finally {
       btn.disabled = false;
@@ -442,6 +444,8 @@ export function bindAddSongModal(opts: {
     }
 
     submitBtn.disabled = true;
+    const submitLabel = submitBtn.textContent;
+    submitBtn.textContent = podcastText ? 'Đang tạo giọng đọc…' : 'Đang gửi…';
     try {
       await addSong({
         url,
@@ -460,6 +464,7 @@ export function bindAddSongModal(opts: {
       formErrorEl.textContent = err instanceof Error ? err.message : 'Không thể thêm bài.';
     } finally {
       submitBtn.disabled = false;
+      submitBtn.textContent = submitLabel;
     }
   };
 

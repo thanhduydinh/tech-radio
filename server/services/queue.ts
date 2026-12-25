@@ -139,6 +139,9 @@ export async function getState(): Promise<StateDTO> {
     }),
   ]);
 
+  // Bài đang chờ / đang phát lại thì ẩn khỏi lịch sử (trang chung phát lại bằng cách gửi bài mới, bài cũ vẫn còn trong DB)
+  const activeIds = new Set([current, ...queue].map((song) => song?.youtubeId));
+
   return {
     version: state.version,
     player: {
@@ -148,19 +151,20 @@ export async function getState(): Promise<StateDTO> {
     },
     current: current ? toDTO(current) : null,
     queue: queue.map(toDTO),
-    played: played.map(toDTO),
+    played: played.filter((song) => !activeIds.has(song.youtubeId)).map(toDTO),
   };
 }
 
-// Thêm vào cuối hàng chờ; máy loa đang chờ bài thì phát luôn. Gọi trong transaction.
+// Xếp bài (save = tạo mới hoặc cập nhật) vào cuối hàng chờ; máy loa đang chờ bài thì phát luôn. Gọi trong transaction.
 async function enqueue(
   tx: Prisma.TransactionClient,
-  data: Omit<Prisma.SongUncheckedCreateInput, 'status' | 'position'>,
+  youtubeId: string,
+  save: (slot: { status: 'PLAYING' | 'QUEUED'; position: number }) => Promise<SongRow>,
 ): Promise<SongRow> {
   const state = await lockState(tx);
   // Kiểm trùng sau khi khoá: 2 người gửi cùng 1 link cùng lúc đều qua được lần kiểm trước đó
   const duplicate = await tx.song.findFirst({
-    where: { youtubeId: data.youtubeId, status: { in: ['QUEUED', 'PLAYING'] } },
+    where: { youtubeId, status: { in: ['QUEUED', 'PLAYING'] } },
     select: { id: true },
   });
   if (duplicate) {
@@ -172,13 +176,9 @@ async function enqueue(
   });
   const shouldPlayNow = state.mode === 'PLAYING' && state.currentSongId == null;
 
-  const song = await tx.song.create({
-    data: {
-      ...data,
-      status: shouldPlayNow ? 'PLAYING' : 'QUEUED',
-      position: (agg._max.position ?? 0) + 1,
-    },
-    select: SONG_SELECT,
+  const song = await save({
+    status: shouldPlayNow ? 'PLAYING' : 'QUEUED',
+    position: (agg._max.position ?? 0) + 1,
   });
 
   await tx.playerState.update({
@@ -235,42 +235,43 @@ export async function addSong(body: unknown, ip: string): Promise<SongDTO> {
 
   // Dùng $transaction + tăng PlayerState.version để các client polling phát hiện thay đổi đồng bộ
   const created = await prisma.$transaction(async (tx) => {
-    return enqueue(tx, {
-      youtubeId,
-      title: preview.title,
-      channel: preview.channel,
-      thumbnailUrl: preview.thumbnailUrl,
-      requesterName: parsed.requesterName,
-      podcastText,
-      voiceId,
-      podcastAudio: tts ? new Uint8Array(tts.audio) : null,
-      podcastMime: tts ? tts.mime : null,
-      ipHash,
-    });
+    return enqueue(tx, youtubeId, (slot) =>
+      tx.song.create({
+        data: {
+          ...slot,
+          youtubeId,
+          title: preview.title,
+          channel: preview.channel,
+          thumbnailUrl: preview.thumbnailUrl,
+          requesterName: parsed.requesterName,
+          podcastText,
+          voiceId,
+          podcastAudio: tts ? new Uint8Array(tts.audio) : null,
+          podcastMime: tts ? tts.mime : null,
+          ipHash,
+        },
+        select: SONG_SELECT,
+      }),
+    );
   });
 
   return toDTO(created);
 }
 
-// Tạo bản sao ở cuối hàng chờ (giữ nguyên lời nhắn và audio), bài cũ vẫn nằm trong "Đã phát hôm nay"
+// Chuyển chính bài đó từ lịch sử về cuối hàng chờ (giữ nguyên lời nhắn và audio), phát xong lại vào lịch sử
 export async function replaySong(id: string): Promise<StateDTO> {
   await prisma.$transaction(async (tx) => {
-    const song = await tx.song.findUnique({ where: { id } });
+    const song = await tx.song.findUnique({ where: { id }, select: { youtubeId: true } });
     if (!song) {
       throw new HttpError(404, 'Không tìm thấy bài hát');
     }
-    await enqueue(tx, {
-      youtubeId: song.youtubeId,
-      title: song.title,
-      channel: song.channel,
-      thumbnailUrl: song.thumbnailUrl,
-      requesterName: song.requesterName,
-      podcastText: song.podcastText,
-      voiceId: song.voiceId,
-      podcastAudio: song.podcastAudio,
-      podcastMime: song.podcastMime,
-      ipHash: 'admin-replay', // không tính vào giới hạn gửi bài của người gửi gốc
-    });
+    await enqueue(tx, song.youtubeId, (slot) =>
+      tx.song.update({
+        where: { id },
+        data: { ...slot, playedAt: null, errorReason: null },
+        select: SONG_SELECT,
+      }),
+    );
   });
 
   return getState();
