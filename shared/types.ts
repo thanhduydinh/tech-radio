@@ -40,7 +40,7 @@ export interface StateDTO {
 
 export interface AddSongBody {
   url: string;
-  requesterName: string;
+  requesterName?: string; // để trống ⇒ 'Ẩn danh'
   podcastText?: string;
   voiceId?: string;
 }

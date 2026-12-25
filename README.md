@@ -43,7 +43,7 @@ Trang phát nhạc YouTube theo yêu cầu cho Team Tech, có giọng đọc AI 
 
 - **Polling** thay cho WebSocket: Vercel chạy serverless function ngắn hạn, không giữ kết nối WebSocket lâu dài. Server gắn trường `PlayerState.version` tăng dần mỗi lần có thay đổi để client chỉ vẽ lại DOM khi cần.
 - **Nhịp polling** (`shared/poll.ts`) chọn theo hạn mức miễn phí: đang phát 10 giây · không phát 30 giây · ngoài giờ làm (20h–7h, cuối tuần) mà không phát thì 1 giờ. Trang chung ngừng hỏi khi tab ẩn, mở lại là làm mới ngay. Hệ quả: gửi bài lúc máy loa đang nghỉ ngoài giờ thì phải bấm **Bắt đầu phát** trên máy loa (hoặc tải lại trang) để phát ngay.
-- **Giới hạn gửi bài**: 3 bài / 10 phút cho mỗi tên người gửi trên cùng một IP, và 30 bài / 10 phút cho cả IP (văn phòng thường dùng chung 1 IP).
+- **Giới hạn gửi bài**: 3 bài / 10 phút cho mỗi tên người gửi trên cùng một IP (bài ẩn danh không tính), và 30 bài / 10 phút cho cả IP (văn phòng thường dùng chung 1 IP).
 - **Lưu audio podcast trong Postgres (`Bytes`)** thay cho ổ đĩa local: môi trường serverless không có ổ đĩa bền vững; mỗi đoạn podcast ~300 ký tự chỉ nặng khoảng 50–100 KB nên lưu thẳng vào DB là gọn nhất.
 
 ## Deploy miễn phí lên Vercel + Neon

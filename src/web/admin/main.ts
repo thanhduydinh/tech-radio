@@ -520,11 +520,6 @@ saveEditBtn.addEventListener('click', async () => {
   const requesterName = editNameInput.value.trim();
   const podcastText = editTextInput.value.trim();
 
-  if (!requesterName) {
-    editErrorEl.textContent = 'Vui lòng nhập tên người gửi.';
-    return;
-  }
-
   saveEditBtn.disabled = true;
   try {
     await updateSong(editingSongId, {
