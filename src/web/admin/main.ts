@@ -166,7 +166,7 @@ function handleAdminError(err: unknown): boolean {
 
 function renderList(state: StateDTO): void {
   tabQueueBtn.textContent = `Sắp lên sóng (${state.queue.length})`;
-  tabPlayedBtn.textContent = `Đã phát hôm nay (${state.played.length})`;
+  tabPlayedBtn.textContent = `Lịch sử phát (${state.played.length})`;
   tabQueueBtn.classList.toggle('on', activeTab === 'queue');
   tabPlayedBtn.classList.toggle('on', activeTab === 'played');
 
@@ -447,6 +447,7 @@ async function handleEditPreview(voiceId: string, btn: HTMLButtonElement): Promi
   }
   stopEditPreview();
   btn.disabled = true;
+  btn.textContent = '…';
   try {
     const text = editTextInput.value.trim() || DEFAULT_PREVIEW_TEXT;
     const blob = await previewTts(text, voiceId);
@@ -461,6 +462,7 @@ async function handleEditPreview(voiceId: string, btn: HTMLButtonElement): Promi
     await audio.play();
   } catch (err) {
     stopEditPreview();
+    btn.textContent = '▶';
     toast(err instanceof Error ? err.message : 'Không phát được giọng đọc', 'err');
   } finally {
     btn.disabled = false;

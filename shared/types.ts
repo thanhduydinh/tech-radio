@@ -35,7 +35,7 @@ export interface StateDTO {
   };
   current: SongDTO | null;
   queue: SongDTO[];
-  played: SongDTO[]; // played = hôm nay (giờ VN), mới nhất trước, tối đa 50
+  played: SongDTO[]; // played = hôm nay (giờ VN), mới nhất trước, tối đa 50, trừ bài đang chờ / đang phát lại
 }
 
 export interface AddSongBody {

@@ -4,7 +4,7 @@ Trang phát nhạc YouTube theo yêu cầu cho Team Tech, có giọng đọc AI 
 
 ## Mục đích
 
-- **Trang chung (`/`)**: mọi người vào xem bài đang phát, hàng chờ, danh sách đã phát hôm nay, và bấm **Gửi bài** (dán link YouTube, nhập lời nhắn, chọn 1 trong 2 giọng tiếng Việt và nghe thử trực tiếp). Không cần đăng nhập.
+- **Trang chung (`/`)**: mọi người vào xem bài đang phát, hàng chờ, lịch sử phát trong ngày, và bấm **Gửi bài** (dán link YouTube, nhập lời nhắn, chọn giọng đọc và nghe thử trực tiếp). Không cần đăng nhập.
 - **Trang máy loa (`/admin`)**: bảo vệ bằng mật khẩu (`ADMIN_PASSWORD`). Chỉ máy cắm loa mở trang này để phát âm thanh thật: đọc podcast xong tự chuyển sang phát YouTube, hết bài tự sang bài kế tiếp; hỗ trợ Bắt đầu / Tạm dừng / Bỏ qua, kéo thả đổi thứ tự, sửa lời nhắn/giọng, xoá bài.
 
 ## Chạy local
@@ -17,6 +17,7 @@ Trang phát nhạc YouTube theo yêu cầu cho Team Tech, có giọng đọc AI 
    - `ADMIN_PASSWORD`: mật khẩu đăng nhập `/admin` (tối thiểu 6 ký tự).
    - `IP_SALT`: chuỗi ngẫu nhiên dùng để hash IP (chống spam thêm bài / nghe thử mà không lưu IP thô).
    - `TTS_PROVIDER`: `edge` (mặc định — giọng Microsoft Edge TTS miễn phí, không cần key, cần mạng; Edge lỗi thì tự dùng giọng Google Dịch) hoặc `mock` (tiếng bíp giả lập, chạy offline).
+   - `GEMINI_API_KEY`: khoá miễn phí ở [Google AI Studio](https://aistudio.google.com/apikey), thêm 6 giọng Gemini. Bỏ trống thì chỉ còn 2 giọng Edge. Hết lượt miễn phí thì tự dùng Edge, rồi Google Dịch. Gói miễn phí cho Google dùng nội dung lời nhắn để cải thiện sản phẩm.
 
 2. Cài package & chạy migration lần đầu:
    ```bash
@@ -63,6 +64,7 @@ Cả hai đều có gói miễn phí. Gói Hobby của Vercel chỉ cho mục đ
    - `ADMIN_PASSWORD`: mật khẩu mới, khó đoán (trang admin mở ra Internet; nhập sai 5 lần thì IP đó bị khoá 15 phút).
    - `IP_SALT`: chuỗi ngẫu nhiên, tạo bằng `openssl rand -hex 24`.
    - `TTS_PROVIDER`: `edge`.
+   - `GEMINI_API_KEY`: khoá Google AI Studio (không bật thanh toán để không bị trừ tiền).
 5. **Kiểm tra**: `https://<tên>.vercel.app/api/voices` trả danh sách giọng, `/api/state` trả JSON (đã nối được DB), rồi gửi thử một bài có lời nhắn và phát từ `/admin`.
 
 Từ đó, mỗi lần merge vào `main` là Vercel tự deploy.

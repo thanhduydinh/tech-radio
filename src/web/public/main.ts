@@ -22,7 +22,7 @@ let isRefreshing = false;
 
 function updateTabCounts(state: StateDTO): void {
   tabQueueBtn.textContent = `Sắp lên sóng (${state.queue.length})`;
-  tabPlayedBtn.textContent = `Đã phát hôm nay (${state.played.length})`;
+  tabPlayedBtn.textContent = `Lịch sử phát (${state.played.length})`;
 }
 
 function renderTable(state: StateDTO): void {
