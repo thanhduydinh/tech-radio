@@ -22,6 +22,7 @@ import {
   renderRows,
   renderVoicePicker,
   toast,
+  voiceNotice,
 } from '../shared/ui';
 import { RadioPlayer } from './player';
 
@@ -450,8 +451,9 @@ async function handleEditPreview(voiceId: string, btn: HTMLButtonElement): Promi
   btn.textContent = '…';
   try {
     const text = editTextInput.value.trim() || DEFAULT_PREVIEW_TEXT;
-    const blob = await previewTts(text, voiceId);
-    const url = URL.createObjectURL(blob);
+    const voice = voices.find((v) => v.id === voiceId);
+    if (!voice) return;
+    const url = await previewTts(text, voice);
     const audio = new Audio(url);
     previewAudio = audio;
     previewAudioUrl = url;
@@ -524,14 +526,14 @@ saveEditBtn.addEventListener('click', async () => {
 
   saveEditBtn.disabled = true;
   try {
-    await updateSong(editingSongId, {
+    const song = await updateSong(editingSongId, {
       requesterName,
       podcastText: podcastText || null,
       ...(podcastText && editingVoiceId ? { voiceId: editingVoiceId } : {}),
     });
     closeEditModal();
     await refresh(true);
-    toast('Đã cập nhật', 'ok');
+    toast((podcastText && voiceNotice(song, editingVoiceId)) || 'Đã cập nhật', 'ok');
   } catch (err) {
     if (!handleAdminError(err)) {
       editErrorEl.textContent = err instanceof Error ? err.message : 'Không thể cập nhật bài.';

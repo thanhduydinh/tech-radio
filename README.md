@@ -17,7 +17,7 @@ Trang phát nhạc YouTube theo yêu cầu cho Team Tech, có giọng đọc AI 
    - `ADMIN_PASSWORD`: mật khẩu đăng nhập `/admin` (tối thiểu 6 ký tự).
    - `IP_SALT`: chuỗi ngẫu nhiên dùng để hash IP (chống spam thêm bài / nghe thử mà không lưu IP thô).
    - `TTS_PROVIDER`: `edge` (mặc định — giọng Microsoft Edge TTS miễn phí, không cần key, cần mạng; Edge lỗi thì tự dùng giọng Google Dịch) hoặc `mock` (tiếng bíp giả lập, chạy offline).
-   - `GEMINI_API_KEY`: khoá miễn phí ở [Google AI Studio](https://aistudio.google.com/apikey), thêm 6 giọng Gemini. Bỏ trống thì chỉ còn 2 giọng Edge. Hết lượt miễn phí thì tự dùng Edge, rồi Google Dịch. Gói miễn phí cho Google dùng nội dung lời nhắn để cải thiện sản phẩm.
+   - `GEMINI_API_KEY`: khoá miễn phí ở [Google AI Studio](https://aistudio.google.com/apikey), thêm 6 giọng Gemini (gói miễn phí: 10 lượt/ngày cho mỗi mô hình, app dùng lần lượt 3 mô hình; nghe thử dùng mẫu thu sẵn trong `public/voices/` nên không tốn lượt). Bỏ trống thì chỉ còn 2 giọng Edge. Hết lượt miễn phí thì tự dùng Edge, rồi Google Dịch. Gói miễn phí cho Google dùng nội dung lời nhắn để cải thiện sản phẩm.
 
 2. Cài package & chạy migration lần đầu:
    ```bash

@@ -258,6 +258,12 @@ export function renderRows(
     .join('');
 }
 
+// Máy chủ phải dùng giọng dự phòng thì nói rõ, không để người gửi tưởng chọn nhầm
+export function voiceNotice(song: SongDTO, wantedVoiceId: string): string | null {
+  if (!song.voiceId || !wantedVoiceId || song.voiceId === wantedVoiceId) return null;
+  return `Giọng bạn chọn đang bận hoặc hết lượt hôm nay, lời nhắn dùng giọng ${song.voiceName ?? 'dự phòng'}`;
+}
+
 export function renderVoicePicker(
   el: HTMLElement,
   voices: Voice[],
@@ -340,11 +346,12 @@ export function bindAddSongModal(opts: {
     }
     stopPreviewAudio();
     btn.disabled = true;
-    btn.textContent = '…'; // giọng Gemini mất khoảng 10 giây
+    btn.textContent = '…';
     try {
       const text = textInput.value.trim() || DEFAULT_PREVIEW_TEXT;
-      const blob = await previewTts(text, voiceId);
-      const url = URL.createObjectURL(blob);
+      const voice = opts.getVoices().find((v) => v.id === voiceId);
+      if (!voice) return;
+      const url = await previewTts(text, voice);
       const audio = new Audio(url);
       activeAudio = audio;
       activeAudioUrl = url;
@@ -471,7 +478,7 @@ export function bindAddSongModal(opts: {
     const submitLabel = submitBtn.textContent;
     submitBtn.textContent = podcastText ? 'Đang tạo giọng đọc…' : 'Đang gửi…';
     try {
-      await addSong({
+      const song = await addSong({
         url,
         requesterName,
         ...(podcastText ? { podcastText, voiceId: selectedVoiceId || undefined } : {}),
@@ -482,7 +489,7 @@ export function bindAddSongModal(opts: {
       countEl.textContent = '0/300';
       ytPreviewEl.innerHTML = '';
       close();
-      toast('Đã gửi vào hàng chờ', 'ok');
+      toast(voiceNotice(song, selectedVoiceId) ?? 'Đã gửi vào hàng chờ', 'ok');
       opts.onAdded();
     } catch (err) {
       formErrorEl.textContent = err instanceof Error ? err.message : 'Không thể thêm bài.';
