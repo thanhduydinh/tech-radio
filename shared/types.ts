@@ -71,6 +71,9 @@ export interface ApiError {
 export const LIMITS = {
   podcastText: 300,
   requesterName: 40,
-  songsPerIpPer10Min: 3,
-  previewPerIpPerMin: 10,
+  // Cả văn phòng thường ra Internet bằng 1 IP ⇒ giới hạn chính tính theo IP + tên người gửi,
+  // giới hạn theo IP chỉ để chặn spam (đổi tên liên tục)
+  songsPerSenderPer10Min: 3,
+  songsPerIpPer10Min: 30,
+  previewPerIpPerMin: 30,
 } as const;

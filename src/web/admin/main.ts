@@ -1,4 +1,5 @@
 import type { PlayerMode, SongDTO, StateDTO, Voice } from '../../../shared/types';
+import { pollDelayMs } from '../../../shared/poll';
 import {
   adminLogin,
   deleteSong,
@@ -14,6 +15,7 @@ import {
 import {
   bindAddSongModal,
   fmtElapsed,
+  renderDial,
   renderNow,
   renderRows,
   renderVoicePicker,
@@ -31,6 +33,7 @@ const loginError = document.getElementById('loginError') as HTMLElement;
 const loginBtn = document.getElementById('loginBtn') as HTMLButtonElement;
 
 const nowEl = document.getElementById('now') as HTMLElement;
+const dialEl = document.getElementById('dial') as HTMLElement;
 const btnStart = document.getElementById('btnStart') as HTMLButtonElement;
 const btnPause = document.getElementById('btnPause') as HTMLButtonElement;
 const btnSkip = document.getElementById('btnSkip') as HTMLButtonElement;
@@ -88,7 +91,7 @@ function updatePlayerStatus(state: StateDTO | null): void {
   }
   if (!unlocked) {
     playerStatusEl.textContent =
-      state.player.mode === 'PLAYING' ? 'Bấm ▶ Bắt đầu phát để mở khoá loa' : 'Đang dừng';
+      state.player.mode === 'PLAYING' ? 'Bấm Bắt đầu phát để mở khoá loa' : 'Đang dừng';
     return;
   }
   if (!state.current || state.player.mode === 'STOPPED') {
@@ -101,9 +104,9 @@ function updatePlayerStatus(state: StateDTO | null): void {
   }
   const phase = player.getPhase();
   if (phase === 'podcast') {
-    playerStatusEl.textContent = 'Đang phát (podcast)';
+    playerStatusEl.textContent = 'Đang đọc lời nhắn';
   } else if (phase === 'song') {
-    playerStatusEl.textContent = 'Đang phát (nhạc)';
+    playerStatusEl.textContent = 'Đang phát nhạc';
   } else {
     playerStatusEl.textContent = 'Đang phát';
   }
@@ -158,7 +161,7 @@ function handleAdminError(err: unknown): boolean {
 }
 
 function renderList(state: StateDTO): void {
-  tabQueueBtn.textContent = `Hàng chờ (${state.queue.length})`;
+  tabQueueBtn.textContent = `Sắp lên sóng (${state.queue.length})`;
   tabPlayedBtn.textContent = `Đã phát hôm nay (${state.played.length})`;
   tabQueueBtn.classList.toggle('on', activeTab === 'queue');
   tabPlayedBtn.classList.toggle('on', activeTab === 'played');
@@ -194,6 +197,7 @@ function applyState(state: StateDTO, skipPlayerSync = false): void {
   }
 
   renderNow(nowEl, state);
+  renderDial(dialEl, state);
   renderList(state);
   updatePlayerStatus(state);
 
@@ -217,13 +221,13 @@ function schedulePoll(): void {
   if (pollTimer !== undefined) {
     window.clearTimeout(pollTimer);
   }
-  const delay = document.visibilityState === 'visible' ? 3000 : 15000;
+  // Máy loa vẫn phải hỏi server cả khi tab bị che, để tự phát bài vừa được gửi
   pollTimer = window.setTimeout(async () => {
     await refresh();
     if (localStorage.getItem(TOKEN_KEY)) {
       schedulePoll();
     }
-  }, delay);
+  }, pollDelayMs(currentState));
 }
 
 function startPolling(): void {
@@ -446,7 +450,7 @@ async function handleEditPreview(voiceId: string, btn: HTMLButtonElement): Promi
     previewAudio = audio;
     previewAudioUrl = url;
     previewPlayBtn = btn;
-    btn.textContent = '⏹';
+    btn.textContent = '■';
     audio.onended = stopEditPreview;
     audio.onerror = stopEditPreview;
     await audio.play();

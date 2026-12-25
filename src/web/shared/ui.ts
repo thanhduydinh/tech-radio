@@ -45,74 +45,75 @@ export function toast(msg: string, kind: 'ok' | 'err' = 'ok'): void {
   }, 3000);
 }
 
-function renderNextChips(queue: SongDTO[]): string {
-  if (queue.length === 0) return '';
-  const chips = queue
-    .slice(0, 3)
-    .map(
-      (s, i) =>
-        `<span class="chip"><span class="n">${i + 1}</span>${esc(s.title)}</span>`,
-    )
-    .join('');
-  return `<div class="next"><span class="label" style="color:var(--muted)">Tiếp theo</span>${chips}</div>`;
+function senderLine(song: SongDTO): string {
+  const channel = song.channel ? `${esc(song.channel)} · ` : '';
+  return `${channel}<b>${esc(song.requesterName)}</b> gửi`;
 }
 
 export function renderNow(el: HTMLElement, state: StateDTO): void {
   const song = state.current;
+  const playing = song !== null && state.player.mode === 'PLAYING';
+  document.body.classList.toggle('on-air', playing);
+
   if (!song) {
     el.innerHTML = `
-      <div class="cover"></div>
+      <div class="display-head"><span>Tech Radio</span></div>
       <div>
-        <div class="label" style="color:var(--muted)">Đang chờ</div>
         <h1>Chưa phát bài nào</h1>
-        <div class="by">Bấm ＋ Thêm bài để gửi nhạc và lời nhắn podcast cho cả team.</div>
-        ${renderNextChips(state.queue)}
+        <div class="by">Gửi một link YouTube kèm lời nhắn cho cả team.</div>
       </div>
     `;
     return;
   }
 
-  const coverStyle = song.thumbnailUrl
-    ? ` style="background-image:url('${esc(song.thumbnailUrl)}')"`
-    : '';
-  const eqHtml =
-    state.player.mode === 'PLAYING'
-      ? '<div class="eq"><i></i><i></i><i></i><i></i></div>'
-      : '';
-  const modeLabel = state.player.mode === 'PAUSED' ? 'Tạm dừng' : 'Đang phát';
-  const voiceInfo = song.voiceName ? ` · giọng đọc: ${esc(song.voiceName)}` : '';
+  const modeLabel = playing ? 'Đang phát' : 'Tạm dừng';
+  // startedAt không dịch theo lúc tạm dừng ⇒ chỉ hiện đồng hồ khi đang phát
+  const clock = playing ? `<span data-elapsed>${fmtElapsed(state.player.startedAt)}</span>` : '';
   const quoteHtml = song.podcastText
-    ? `<div class="quote">“${esc(song.podcastText)}”<small>Lời nhắn podcast</small></div>`
+    ? `<p class="quote">“${esc(song.podcastText)}”${song.voiceName ? ` <small>Giọng ${esc(song.voiceName)}</small>` : ''}</p>`
     : '';
 
   el.innerHTML = `
-    <div class="cover"${coverStyle}>${eqHtml}</div>
+    <div class="display-head"><span>Tech Radio · ${modeLabel}</span>${clock}</div>
     <div>
-      <div class="label">${modeLabel}</div>
       <h1>${esc(song.title)}</h1>
-      <div class="by">Người gửi: <b>${esc(song.requesterName)}</b>${voiceInfo}</div>
-      ${quoteHtml}
-      <div class="bar">
-        <span>đã phát <span data-elapsed>${fmtElapsed(state.player.startedAt)}</span></span>
-      </div>
-      ${renderNextChips(state.queue)}
+      <div class="by">${senderLine(song)}</div>
     </div>
+    ${quoteHtml}
   `;
 }
 
+// Thang dò sóng: bài hiện tại ở kim cam, tối đa 3 bài kế tiếp nằm bên phải
+export function renderDial(el: HTMLElement, state: StateDTO): void {
+  const currentId = state.current?.id ?? '';
+  const songChanged = el.dataset.songId !== undefined && el.dataset.songId !== currentId;
+  el.dataset.songId = currentId;
+
+  const nowLabel = !state.current
+    ? 'Chưa phát'
+    : state.player.mode === 'PLAYING'
+      ? 'Đang phát'
+      : 'Tạm dừng';
+  const next = state.queue
+    .slice(0, 3)
+    .map((s, i) => `<li>${i + 1} · ${esc(s.title)}</li>`)
+    .join('');
+
+  el.innerHTML = `
+    <div class="dial-scale" aria-hidden="true">
+      ${state.current ? `<i class="needle${songChanged ? ' tune' : ''}"></i>` : ''}
+    </div>
+    <ol class="stations"><li class="now-station">${nowLabel}</li>${next}</ol>
+  `;
+}
+
+// Hàng chờ và "đã phát" đã tách tab ⇒ chỉ cần nhãn cho trường hợp bất thường
 function renderStatusBadge(status: SongStatus, errorReason: string | null): string {
-  switch (status) {
-    case 'PLAYING':
-      return '<span class="badge play">Đang phát</span>';
-    case 'QUEUED':
-      return '<span class="badge wait">Chờ</span>';
-    case 'PLAYED':
-      return '<span class="badge">Đã phát</span>';
-    case 'SKIPPED':
-      return '<span class="badge">Bỏ qua</span>';
-    case 'ERROR':
-      return `<span class="badge err" title="${esc(errorReason ?? '')}">Lỗi — đã bỏ qua</span>`;
+  if (status === 'SKIPPED') return '<span class="badge">Bỏ qua</span>';
+  if (status === 'ERROR') {
+    return `<span class="badge err" title="${esc(errorReason ?? '')}">Lỗi, đã bỏ qua</span>`;
   }
+  return '';
 }
 
 export function renderRows(
@@ -121,8 +122,9 @@ export function renderRows(
   opts: { admin: boolean; tab: 'queue' | 'played' },
 ): void {
   if (songs.length === 0) {
-    const colspan = opts.admin ? 6 : 5;
-    tbody.innerHTML = `<tr><td colspan="${colspan}" class="empty">Chưa có bài nào — bấm ＋ Thêm bài</td></tr>`;
+    const msg =
+      opts.tab === 'queue' ? 'Hàng chờ đang trống. Bấm Gửi bài để thêm.' : 'Hôm nay chưa phát bài nào.';
+    tbody.innerHTML = `<tr class="empty"><td colspan="${opts.admin ? 5 : 4}">${msg}</td></tr>`;
     return;
   }
 
@@ -132,45 +134,36 @@ export function renderRows(
       const thumbStyle = song.thumbnailUrl
         ? ` style="background-image:url('${esc(song.thumbnailUrl)}')"`
         : '';
-      const timeStr = fmtTime(song.playedAt ?? song.createdAt);
-      const firstCell =
-        song.status === 'PLAYING'
-          ? '▶'
-          : `${canDrag ? '<span class="drag">⠿</span> ' : ''}${idx + 1}`;
+      const id = esc(song.id);
       const msgCell = song.podcastText
-        ? `<td class="col-msg msg">${esc(song.podcastText)}</td>`
-        : '<td class="col-msg msg" style="color:var(--muted)">— không có lời nhắn —</td>';
-      const voiceCell = `<td class="col-voice voice">${song.voiceName ? esc(song.voiceName) : '—'}</td>`;
-      const badgeCell = `<td>${renderStatusBadge(song.status, song.errorReason)}</td>`;
+        ? `<td class="col-msg">${esc(song.podcastText)}</td>`
+        : '<td class="col-msg none">Không có lời nhắn</td>';
 
-      let actHtml = '';
+      let actCell = '';
       if (opts.admin) {
         const editBtn =
           song.status === 'QUEUED'
-            ? `<button class="btn sm" type="button" data-act="edit" data-id="${esc(song.id)}">Sửa</button>`
+            ? `<button class="btn sm" type="button" data-act="edit" data-id="${id}">Sửa</button>`
             : '';
         const delBtn =
           song.status !== 'PLAYING'
-            ? `<button class="btn sm danger" type="button" data-act="delete" data-id="${esc(song.id)}">Xoá</button>`
+            ? `<button class="btn sm danger" type="button" data-act="delete" data-id="${id}">Xoá</button>`
             : '';
-        actHtml = `<td class="col-act"><div class="act">${editBtn}${delBtn}</div></td>`;
-      } else {
-        actHtml = '<td class="col-act"></td>';
+        actCell = `<td class="col-act"><div class="act">${editBtn}${delBtn}</div></td>`;
       }
 
       return `
-        <tr class="${song.status === 'PLAYING' ? 'playing' : ''}" data-id="${esc(song.id)}"${canDrag ? ' draggable="true"' : ''}>
-          <td>${firstCell}</td>
-          <td>
+        <tr data-id="${id}"${canDrag ? ' draggable="true"' : ''}>
+          <td class="col-num">${String(idx + 1).padStart(2, '0')}</td>
+          <td class="col-song">
             <div class="song">
               <div class="thumb"${thumbStyle}></div>
-              <div><b>${esc(song.title)}</b><span>${esc(song.requesterName)} · ${timeStr}</span></div>
+              <div><b>${esc(song.title)}</b><span>${esc(song.channel ?? '')}</span>${renderStatusBadge(song.status, song.errorReason)}</div>
             </div>
           </td>
           ${msgCell}
-          ${voiceCell}
-          ${badgeCell}
-          ${actHtml}
+          <td class="col-by"><b>${esc(song.requesterName)}</b><span>${fmtTime(song.playedAt ?? song.createdAt)}</span></td>
+          ${actCell}
         </tr>
       `;
     })
@@ -188,8 +181,8 @@ export function renderVoicePicker(
     .map(
       (v) => `
         <div class="voice-opt ${v.id === selectedId ? 'on' : ''}" data-id="${esc(v.id)}">
-          <div><b>${esc(v.name)}</b><span>${esc(v.desc)}</span></div>
-          <button type="button" class="play-mini" data-play="${esc(v.id)}" title="Nghe thử">▶</button>
+          <button type="button" class="voice-pick" aria-pressed="${v.id === selectedId}"><b>${esc(v.name)}</b><span>${esc(v.desc)}</span></button>
+          <button type="button" class="play-mini" data-play="${esc(v.id)}" aria-label="Nghe thử ${esc(v.name)}">▶</button>
         </div>
       `,
     )
@@ -266,7 +259,7 @@ export function bindAddSongModal(opts: {
       activeAudio = audio;
       activeAudioUrl = url;
       activePlayBtn = btn;
-      btn.textContent = '⏹';
+      btn.textContent = '■';
       audio.onended = stopPreviewAudio;
       audio.onerror = stopPreviewAudio;
       await audio.play();
@@ -308,11 +301,13 @@ export function bindAddSongModal(opts: {
     countEl.textContent = `${textInput.value.length}/300`;
     syncVoices();
     modal.classList.add('show');
+    urlInput.focus();
   };
 
   const close = () => {
     stopPreviewAudio();
     modal.classList.remove('show');
+    openBtn.focus();
   };
 
   openBtn.onclick = open;
@@ -320,6 +315,9 @@ export function bindAddSongModal(opts: {
   modal.onclick = (e) => {
     if (e.target === modal) close();
   };
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && modal.classList.contains('show')) close();
+  });
 
   textInput.oninput = () => {
     countEl.textContent = `${textInput.value.length}/300`;
@@ -346,7 +344,7 @@ export function bindAddSongModal(opts: {
         ytPreviewEl.innerHTML = `
           <div class="preview-yt">
             <div class="thumb"${thumbStyle}></div>
-            <div><b>${esc(info.title)}</b><div class="voice">Đã nhận diện bài ✓</div></div>
+            <div><b>${esc(info.title)}</b><div class="voice">Đã nhận ra bài này</div></div>
           </div>
         `;
       } catch (err) {
@@ -385,7 +383,7 @@ export function bindAddSongModal(opts: {
       countEl.textContent = '0/300';
       ytPreviewEl.innerHTML = '';
       close();
-      toast('Đã thêm vào hàng chờ', 'ok');
+      toast('Đã gửi vào hàng chờ', 'ok');
       opts.onAdded();
     } catch (err) {
       formErrorEl.textContent = err instanceof Error ? err.message : 'Không thể thêm bài.';

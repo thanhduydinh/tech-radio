@@ -1,11 +1,10 @@
 import type { StateDTO, Voice } from '../../../shared/types';
+import { pollDelayMs } from '../../../shared/poll';
 import { getState, getVoices } from '../shared/api';
-import { bindAddSongModal, fmtElapsed, renderNow, renderRows, toast } from '../shared/ui';
-
-const POLL_VISIBLE_MS = 3000;
-const POLL_HIDDEN_MS = 15000;
+import { bindAddSongModal, fmtElapsed, renderDial, renderNow, renderRows, toast } from '../shared/ui';
 
 const nowEl = document.getElementById('now') as HTMLElement;
+const dialEl = document.getElementById('dial') as HTMLElement;
 const rowsEl = document.getElementById('rows') as HTMLElement;
 const tabQueueBtn = document.getElementById('tab-queue') as HTMLButtonElement;
 const tabPlayedBtn = document.getElementById('tab-played') as HTMLButtonElement;
@@ -19,15 +18,12 @@ let pollTimer: number | undefined;
 let isRefreshing = false;
 
 function updateTabCounts(state: StateDTO): void {
-  tabQueueBtn.textContent = `Hàng chờ (${state.queue.length})`;
+  tabQueueBtn.textContent = `Sắp lên sóng (${state.queue.length})`;
   tabPlayedBtn.textContent = `Đã phát hôm nay (${state.played.length})`;
 }
 
 function renderTable(state: StateDTO): void {
-  const songs =
-    tab === 'queue'
-      ? [...(state.current ? [state.current] : []), ...state.queue]
-      : state.played;
+  const songs = tab === 'queue' ? state.queue : state.played;
   renderRows(rowsEl, songs, { admin: false, tab });
 }
 
@@ -44,11 +40,13 @@ function setTab(nextTab: 'queue' | 'played'): void {
 function schedulePoll(): void {
   if (pollTimer !== undefined) {
     window.clearTimeout(pollTimer);
+    pollTimer = undefined;
   }
-  const delay = document.hidden ? POLL_HIDDEN_MS : POLL_VISIBLE_MS;
+  // Tab ẩn thì ngừng hỏi server (đỡ tốn hạn mức miễn phí); mở lại tab là làm mới ngay
+  if (document.hidden) return;
   pollTimer = window.setTimeout(() => {
     void refresh();
-  }, delay);
+  }, pollDelayMs(currentState));
 }
 
 async function refresh(force = false): Promise<void> {
@@ -67,6 +65,7 @@ async function refresh(force = false): Promise<void> {
       currentState = nextState;
       lastVersion = nextState.version;
       renderNow(nowEl, nextState);
+      renderDial(dialEl, nextState);
       updateTabCounts(nextState);
       renderTable(nextState);
     }
