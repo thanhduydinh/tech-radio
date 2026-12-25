@@ -133,16 +133,17 @@ export function renderArt(el: HTMLElement, state: StateDTO): void {
 // Thanh thu gọn ghim trên cùng khi đã cuộn qua radio. Trình phát YouTube không bị di chuyển nên nhạc không ngắt
 export function bindMini(): (state: StateDTO) => void {
   const mini = document.getElementById('mini') as HTMLElement;
-  const radio = document.querySelector('.radio') as HTMLElement;
+  const radioTop = document.querySelector('.radio-top') as HTMLElement;
   const art = document.getElementById('miniArt') as HTMLElement;
   const songEl = document.getElementById('miniSong') as HTMLElement;
   const playBtn = document.getElementById('miniPlay') as HTMLButtonElement | null;
   ensureEq(document.getElementById('miniEq') as HTMLElement, 16);
 
+  // Mốc là phần ảnh + tên bài, không phải cả khung: danh sách ngắn thì trang không cuộn qua hết khung được
   new IntersectionObserver(
     ([entry]) => mini.classList.toggle('show', !entry.isIntersecting && entry.boundingClientRect.bottom < 80),
     { rootMargin: '-64px 0px 0px 0px' },
-  ).observe(radio);
+  ).observe(radioTop);
 
   // Nút trên thanh chỉ bấm hộ nút gốc, để logic phát nhạc nằm một chỗ
   mini.addEventListener('click', (e) => {
@@ -437,10 +438,6 @@ export function bindAddSongModal(opts: {
 
     if (!url) {
       formErrorEl.textContent = 'Vui lòng nhập link YouTube.';
-      return;
-    }
-    if (!requesterName) {
-      formErrorEl.textContent = 'Vui lòng nhập tên của bạn.';
       return;
     }
 

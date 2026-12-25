@@ -35,13 +35,16 @@ const SONG_SELECT = {
 
 type SongRow = Prisma.SongGetPayload<{ select: typeof SONG_SELECT }>;
 
+const ANONYMOUS_NAME = 'Ẩn danh';
+
 const addSongSchema = z.object({
   url: z.string().trim().min(1, 'Link YouTube không được để trống'),
   requesterName: z
     .string()
     .trim()
-    .min(1, 'Tên người gửi không được để trống')
-    .max(LIMITS.requesterName, `Tên người gửi tối đa ${LIMITS.requesterName} ký tự`),
+    .max(LIMITS.requesterName, `Tên người gửi tối đa ${LIMITS.requesterName} ký tự`)
+    .optional()
+    .transform((name) => name || ANONYMOUS_NAME),
   podcastText: z
     .string()
     .trim()
@@ -54,8 +57,8 @@ const updateSongSchema = z.object({
   requesterName: z
     .string()
     .trim()
-    .min(1, 'Tên người gửi không được để trống')
     .max(LIMITS.requesterName, `Tên người gửi tối đa ${LIMITS.requesterName} ký tự`)
+    .transform((name) => name || ANONYMOUS_NAME)
     .optional(),
   podcastText: z
     .union([
@@ -210,7 +213,8 @@ export async function addSong(body: unknown, ip: string): Promise<SongDTO> {
     }),
     prisma.song.count({ where: recentFromIp }),
   ]);
-  if (senderCount >= LIMITS.songsPerSenderPer10Min) {
+  // Không tên thì không biết ai với ai (cả văn phòng chung 1 IP) ⇒ chỉ áp giới hạn theo IP ở dưới
+  if (parsed.requesterName !== ANONYMOUS_NAME && senderCount >= LIMITS.songsPerSenderPer10Min) {
     throw new HttpError(429, 'Bạn gửi nhanh quá, thử lại sau ít phút');
   }
   if (ipCount >= LIMITS.songsPerIpPer10Min) {

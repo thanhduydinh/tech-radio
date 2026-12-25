@@ -236,6 +236,8 @@ tr.drop-target td { border-top-color: var(--orange); box-shadow: inset 0 4px var
   .mini-in { padding: 8px 16px; gap: 10px; }
   .mini-name, .mini-eq { display: none; }
   .mini .thumb { width: 64px; }
+  /* Admin có thêm nút: nhường chỗ cho tên bài, nút Bỏ qua vẫn có ở khung radio */
+  .is-admin .mini .thumb, .is-admin .mini [data-proxy="btnSkip"] { display: none; }
   .speaker.video { min-height: 0; aspect-ratio: 16 / 9; }
   .display { padding: 20px; min-height: 220px; }
   .radio-bottom { gap: 16px; }
