@@ -10,6 +10,12 @@ function sha256Buffer(value: string): Buffer {
   return createHash('sha256').update(value).digest();
 }
 
+// Trộn IP_SALT vào khoá ký: nếu chỉ dùng mật khẩu thì có thể tự ký token bằng mật khẩu đoán
+// rồi thử thẳng vào API admin, vòng qua giới hạn số lần đăng nhập
+export function adminTokenSecret(cfg: { ADMIN_PASSWORD: string; IP_SALT: string }): string {
+  return JSON.stringify([cfg.ADMIN_PASSWORD, cfg.IP_SALT]);
+}
+
 export function signAdminToken(
   secret: string,
   ttlMs = DEFAULT_TTL_MS,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkPassword, hashIp, signAdminToken, verifyAdminToken } from './auth.js';
+import { adminTokenSecret, checkPassword, hashIp, signAdminToken, verifyAdminToken } from './auth.js';
 
 describe('auth helpers', () => {
   const secret = 'super-secret-key';
@@ -32,6 +32,12 @@ describe('auth helpers', () => {
     expect(h1).toBe(h2);
     expect(h1).not.toBe(h3);
     expect(h1).not.toBe(h4);
+  });
+
+  it('không tự ký được token admin nếu chỉ đoán trúng mật khẩu', () => {
+    const real = adminTokenSecret({ ADMIN_PASSWORD: 'mat-khau', IP_SALT: 'chuoi-bi-mat' });
+    expect(verifyAdminToken(signAdminToken(real), real)).toBe(true);
+    expect(verifyAdminToken(signAdminToken('mat-khau'), real)).toBe(false);
   });
 
   it('checkPassword so khớp đúng mật khẩu', () => {

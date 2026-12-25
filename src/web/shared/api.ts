@@ -111,6 +111,10 @@ export function deleteSong(id: string): Promise<void> {
   return request<void>('DELETE', `/api/admin/songs/${encodeURIComponent(id)}`);
 }
 
+export function replaySong(id: string): Promise<StateDTO> {
+  return request<StateDTO>('POST', `/api/admin/songs/${encodeURIComponent(id)}/replay`);
+}
+
 export function reorder(ids: string[]): Promise<StateDTO> {
   return request<StateDTO>('POST', '/api/admin/songs/reorder', { ids });
 }

@@ -2,9 +2,10 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { UpdateSongBody } from '../../shared/types.js';
 import { env } from '../env.js';
-import { checkPassword, signAdminToken, verifyAdminToken } from '../lib/auth.js';
+import { adminTokenSecret, verifyAdminToken } from '../lib/auth.js';
 import { HttpError } from '../lib/youtube.js';
-import { deleteSong, next, pause, reorder, start, updateSong } from '../services/queue.js';
+import { login } from '../services/login.js';
+import { deleteSong, next, pause, reorder, replaySong, start, updateSong } from '../services/queue.js';
 
 const loginSchema = z.object({
   password: z.string().min(1, 'Thiếu mật khẩu'),
@@ -27,10 +28,7 @@ const reorderSchema = z.object({
 export async function adminRoutes(app: FastifyInstance) {
   app.post('/login', async (req) => {
     const { password } = loginSchema.parse(req.body);
-    if (!checkPassword(password, env.ADMIN_PASSWORD)) {
-      throw new HttpError(401, 'Sai mật khẩu');
-    }
-    return { token: signAdminToken(env.ADMIN_PASSWORD) };
+    return login(password, req.ip);
   });
 
   // Tách plugin con để mọi route admin (trừ /login) đều đi qua preHandler kiểm tra Bearer token
@@ -38,7 +36,7 @@ export async function adminRoutes(app: FastifyInstance) {
     protectedApp.addHook('preHandler', async (req) => {
       const auth = req.headers.authorization;
       const token = auth?.startsWith('Bearer ') ? auth.slice(7).trim() : '';
-      if (!verifyAdminToken(token, env.ADMIN_PASSWORD)) {
+      if (!verifyAdminToken(token, adminTokenSecret(env))) {
         throw new HttpError(401, 'Cần đăng nhập admin');
       }
     });
@@ -65,6 +63,11 @@ export async function adminRoutes(app: FastifyInstance) {
       const { id } = songIdParamsSchema.parse(req.params);
       await deleteSong(id);
       return reply.code(204).send();
+    });
+
+    protectedApp.post('/songs/:id/replay', async (req) => {
+      const { id } = songIdParamsSchema.parse(req.params);
+      return replaySong(id);
     });
 
     protectedApp.post('/songs/reorder', async (req) => {
