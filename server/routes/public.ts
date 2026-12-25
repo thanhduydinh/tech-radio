@@ -6,7 +6,7 @@ import { hashIp } from '../lib/auth.js';
 import { createRateLimiter } from '../lib/rate-limit.js';
 import { fetchOembed, HttpError, parseYoutubeId } from '../lib/youtube.js';
 import { addSong, getPodcast, getState } from '../services/queue.js';
-import { synthesize } from '../tts/index.js';
+import { previewSpeech } from '../tts/index.js';
 import { VOICES } from '../tts/voices.js';
 
 const previewQuerySchema = z.object({
@@ -63,7 +63,7 @@ export async function publicRoutes(app: FastifyInstance) {
       throw new HttpError(429, 'Nghe thử quá nhanh, chờ chút nhé');
     }
 
-    const { audio, mime } = await synthesize(text, voiceId);
+    const { audio, mime } = await previewSpeech(text, voiceId);
     return reply.type(mime).send(audio);
   });
 

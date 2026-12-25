@@ -245,7 +245,7 @@ export async function addSong(body: unknown, ip: string): Promise<SongDTO> {
           thumbnailUrl: preview.thumbnailUrl,
           requesterName: parsed.requesterName,
           podcastText,
-          voiceId,
+          voiceId: tts?.voiceId ?? null,
           podcastAudio: tts ? new Uint8Array(tts.audio) : null,
           podcastMime: tts ? tts.mime : null,
           ipHash,
@@ -437,7 +437,7 @@ export async function updateSong(id: string, body: UpdateSongBody): Promise<Song
     const data: Prisma.SongUpdateInput = {
       requesterName: parsed.requesterName ?? existing.requesterName,
       podcastText: nextPodcastText,
-      voiceId: nextVoiceId,
+      voiceId: tts?.voiceId ?? nextVoiceId,
     };
 
     if (nextPodcastText == null) {

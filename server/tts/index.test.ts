@@ -11,50 +11,62 @@ vi.mock('../env.js', () => ({ env: h.env }));
 vi.mock('./edge.js', () => ({ edgeSynthesize: h.edge }));
 vi.mock('./gtranslate.js', () => ({ googleTranslateSynthesize: h.google }));
 
-const { synthesize } = await import('./index.js');
+const { previewSpeech, synthesize } = await import('./index.js');
 
 const geminiOk = () =>
   new Response(
     JSON.stringify({ steps: [{ content: [{ data: Buffer.from('gemini').toString('base64') }] }] }),
   );
+const outOfQuota = () => new Response('', { status: 429 });
+const sentBody = (call: number) => JSON.parse(h.fetch.mock.calls[call][1].body);
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.stubGlobal('fetch', h.fetch);
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  h.edge.mockResolvedValue(Buffer.from('edge'));
+  h.google.mockResolvedValue(Buffer.from('google'));
+});
 
 describe('synthesize', () => {
-  beforeEach(() => {
-    vi.resetAllMocks();
-    vi.stubGlobal('fetch', h.fetch);
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    h.edge.mockResolvedValue(Buffer.from('edge'));
-    h.google.mockResolvedValue(Buffer.from('google'));
+  it('mô hình đầu hết lượt ⇒ mô hình kế tiếp, vẫn đúng giọng', async () => {
+    h.fetch.mockResolvedValueOnce(outOfQuota()).mockResolvedValueOnce(geminiOk());
+    const speech = await synthesize('xin chào', 'gemini-Algieba');
+    expect(speech).toMatchObject({ mime: 'audio/wav', voiceId: 'gemini-Algieba' });
+    // audio thô (không có RIFF) được gắn thêm 44 byte đầu file WAV
+    expect(speech.audio.toString('latin1', 0, 4)).toBe('RIFF');
+    expect(speech.audio.subarray(44).toString()).toBe('gemini');
+    expect(sentBody(1).model).not.toBe(sentBody(0).model);
+    expect(sentBody(1).generation_config.speech_config).toEqual([{ voice: 'Algieba' }]);
   });
 
-  it('giọng Gemini: gọi đúng giọng, lần sau cùng lời nhắn thì lấy lại audio cũ', async () => {
-    h.fetch.mockResolvedValue(geminiOk());
-    const first = await synthesize('xin chào', 'gemini-Algieba');
-    const second = await synthesize('xin chào', 'gemini-Algieba');
-    expect(first).toMatchObject({ mime: 'audio/wav' });
-    expect(second.audio.toString()).toBe('gemini');
-    expect(h.fetch).toHaveBeenCalledOnce();
-    const body = JSON.parse(h.fetch.mock.calls[0][1].body);
-    expect(body.generation_config.speech_config).toEqual([{ voice: 'Algieba' }]);
-    expect(h.edge).not.toHaveBeenCalled();
+  it('mọi mô hình hết lượt ⇒ giọng Edge cùng giới tính, báo đúng giọng đã đọc', async () => {
+    h.fetch.mockImplementation(async () => outOfQuota());
+    const speech = await synthesize('a', 'gemini-Charon');
+    expect(h.fetch).toHaveBeenCalledTimes(3);
+    const annotated = [0, 1, 2].map((i) => 'annotations' in sentBody(i).input[0].content[0]);
+    expect(annotated).toEqual([true, true, false]); // mô hình 3.1 không nhận chỉ dẫn phong cách
+    expect(speech).toMatchObject({ mime: 'audio/mpeg', voiceId: 'vi-VN-NamMinhNeural' });
   });
 
-  it('Gemini hết lượt ⇒ giọng Edge cùng giới tính, không nhớ kết quả dự phòng', async () => {
-    h.fetch.mockResolvedValueOnce(new Response('', { status: 429 })).mockResolvedValueOnce(geminiOk());
-    const fallback = await synthesize('hết lượt', 'gemini-Charon');
-    expect(fallback.audio.toString()).toBe('edge');
-    expect(h.edge).toHaveBeenCalledWith('hết lượt', 'vi-VN-NamMinhNeural', []);
-    expect((await synthesize('hết lượt', 'gemini-Charon')).audio.toString()).toBe('gemini');
-  });
-
-  it('Gemini và Edge đều lỗi ⇒ giọng Google Dịch', async () => {
-    h.fetch.mockResolvedValue(new Response('{}'));
+  it('lỗi khác 429 thì không thử mô hình khác; Edge cũng lỗi ⇒ Google Dịch', async () => {
+    h.fetch.mockResolvedValue(new Response('', { status: 500 }));
     h.edge.mockRejectedValue(new Error('đứt'));
-    expect((await synthesize('lỗi hết', 'gemini-Sulafat')).audio.toString()).toBe('google');
+    const speech = await synthesize('a', 'gemini-Sulafat');
+    expect(h.fetch).toHaveBeenCalledOnce();
+    expect(speech.voiceId).toBe('google-vi');
+  });
+});
+
+describe('previewSpeech', () => {
+  it('giọng Gemini không được tạo trực tiếp, để khỏi tốn lượt', async () => {
+    await expect(previewSpeech('a', 'gemini-Sulafat')).rejects.toMatchObject({ status: 400 });
+    expect(h.fetch).not.toHaveBeenCalled();
   });
 
-  it('giọng Edge không gọi Gemini', async () => {
-    await synthesize('a', 'vi-VN-HoaiMyNeural');
-    expect(h.fetch).not.toHaveBeenCalled();
+  it('Edge lỗi ⇒ báo lỗi, không đổi sang giọng khác', async () => {
+    h.edge.mockRejectedValue(new Error('đứt'));
+    await expect(previewSpeech('a', 'vi-VN-NamMinhNeural')).rejects.toMatchObject({ status: 502 });
+    expect(h.google).not.toHaveBeenCalled();
   });
 });

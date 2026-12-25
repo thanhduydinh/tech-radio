@@ -70,7 +70,9 @@ export function addSong(body: AddSongBody): Promise<SongDTO> {
   return request<SongDTO>('POST', '/api/songs', body);
 }
 
-export async function previewTts(text: string, voiceId: string): Promise<Blob> {
+// Trả URL để phát: mẫu thu sẵn nếu có, không thì tạo tiếng từ lời nhắn
+export async function previewTts(text: string, voice: Voice): Promise<string> {
+  if (voice.sampleUrl) return voice.sampleUrl;
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   const token = localStorage.getItem(TOKEN_KEY);
   if (token) {
@@ -79,12 +81,12 @@ export async function previewTts(text: string, voiceId: string): Promise<Blob> {
   const res = await fetch('/api/tts/preview', {
     method: 'POST',
     headers,
-    body: JSON.stringify({ text, voiceId }),
+    body: JSON.stringify({ text, voiceId: voice.id }),
   });
   if (!res.ok) {
     throw new Error(await readErrorMessage(res));
   }
-  return res.blob();
+  return URL.createObjectURL(await res.blob());
 }
 
 export function adminLogin(password: string): Promise<{ token: string }> {

@@ -6,6 +6,7 @@ export interface Voice {
   name: string;
   desc: string;
   gender: 'female' | 'male';
+  sampleUrl?: string; // mẫu thu sẵn để nghe thử; không có thì tạo tiếng trực tiếp
 }
 
 export interface SongDTO {
