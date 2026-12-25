@@ -60,7 +60,7 @@ Cả hai đều có gói miễn phí. Gói Hobby của Vercel chỉ cho mục đ
 3. **Vercel** ([vercel.com/new](https://vercel.com/new)): đăng nhập bằng GitHub, import repo `tech-radio`, giữ nguyên cấu hình build (đã có trong `vercel.json`, function chạy ở Singapore).
 4. **Khai báo biến môi trường** trước khi bấm Deploy:
    - `DATABASE_URL`, `DIRECT_URL`: 2 chuỗi ở bước 1.
-   - `ADMIN_PASSWORD`: mật khẩu mới, dài và ngẫu nhiên (trang admin mở ra Internet, chưa có giới hạn số lần thử).
+   - `ADMIN_PASSWORD`: mật khẩu mới, khó đoán (trang admin mở ra Internet; nhập sai 5 lần thì IP đó bị khoá 15 phút).
    - `IP_SALT`: chuỗi ngẫu nhiên, tạo bằng `openssl rand -hex 24`.
    - `TTS_PROVIDER`: `edge`.
 5. **Kiểm tra**: `https://<tên>.vercel.app/api/voices` trả danh sách giọng, `/api/state` trả JSON (đã nối được DB), rồi gửi thử một bài có lời nhắn và phát từ `/admin`.

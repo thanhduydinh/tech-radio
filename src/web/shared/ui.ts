@@ -57,16 +57,14 @@ export function renderNow(el: HTMLElement, state: StateDTO): void {
 
   if (!song) {
     el.innerHTML = `
-      <div class="display-head"><span>Tech Radio</span></div>
-      <div>
-        <h1>Chưa phát bài nào</h1>
+      <div class="idle">
+        <h2>Chưa phát bài nào</h2>
         <div class="by">Gửi một link YouTube kèm lời nhắn cho cả team.</div>
       </div>
     `;
     return;
   }
 
-  const modeLabel = playing ? 'Đang phát' : 'Tạm dừng';
   // startedAt không dịch theo lúc tạm dừng ⇒ chỉ hiện đồng hồ khi đang phát
   const clock = playing ? `<span data-elapsed>${fmtElapsed(state.player.startedAt)}</span>` : '';
   const quoteHtml = song.podcastText
@@ -74,37 +72,96 @@ export function renderNow(el: HTMLElement, state: StateDTO): void {
     : '';
 
   el.innerHTML = `
-    <div class="display-head"><span>Tech Radio · ${modeLabel}</span>${clock}</div>
+    <div class="display-head"><span>${modeText(state)}</span>${clock}</div>
     <div>
-      <h1>${esc(song.title)}</h1>
+      <h2>${esc(song.title)}</h2>
       <div class="by">${senderLine(song)}</div>
     </div>
     ${quoteHtml}
   `;
 }
 
-// Thang dò sóng: bài hiện tại ở kim cam, tối đa 3 bài kế tiếp nằm bên phải
-export function renderDial(el: HTMLElement, state: StateDTO): void {
-  const currentId = state.current?.id ?? '';
-  const songChanged = el.dataset.songId !== undefined && el.dataset.songId !== currentId;
-  el.dataset.songId = currentId;
+// Nhịp mô phỏng: iframe YouTube không cho đọc âm thanh. Chỉ dựng cột 1 lần để cột không giật mỗi khi có dữ liệu mới
+function ensureEq(el: HTMLElement, count: number): void {
+  if (el.querySelector('.eq')) return;
+  const eq = document.createElement('div');
+  eq.className = 'eq';
+  eq.setAttribute('aria-hidden', 'true');
+  for (let k = 0; k < count; k++) {
+    const bar = document.createElement('i');
+    bar.style.height = `${45 + ((k * 29) % 55)}%`;
+    bar.style.animationDuration = `${(0.42 + ((k * 37) % 11) / 18).toFixed(2)}s`;
+    bar.style.animationDelay = `-${(((k * 53) % 17) / 10).toFixed(1)}s`;
+    eq.appendChild(bar);
+  }
+  el.prepend(eq);
+}
 
-  const nowLabel = !state.current
-    ? 'Chưa phát'
-    : state.player.mode === 'PLAYING'
-      ? 'Đang phát'
-      : 'Tạm dừng';
+function modeText(state: StateDTO): string {
+  if (!state.current) return 'Chưa phát';
+  return state.player.mode === 'PLAYING' ? 'Đang phát' : 'Tạm dừng';
+}
+
+// Cột sóng, bên dưới là trạng thái và tối đa 3 bài kế tiếp
+export function renderDial(el: HTMLElement, state: StateDTO): void {
+  ensureEq(el, 64);
+  let list = el.querySelector<HTMLElement>('.stations');
+  if (!list) {
+    list = document.createElement('ol');
+    list.className = 'stations';
+    el.appendChild(list);
+  }
   const next = state.queue
     .slice(0, 3)
     .map((s, i) => `<li>${i + 1} · ${esc(s.title)}</li>`)
     .join('');
+  list.innerHTML = `<li class="now-station">${modeText(state)}</li>${next}`;
+}
 
-  el.innerHTML = `
-    <div class="dial-scale" aria-hidden="true">
-      ${state.current ? `<i class="needle${songChanged ? ' tune' : ''}"></i>` : ''}
-    </div>
-    <ol class="stations"><li class="now-station">${nowLabel}</li>${next}</ol>
-  `;
+function setArt(el: HTMLElement, song: SongDTO | null): void {
+  el.classList.toggle('art', song !== null);
+  el.style.backgroundImage = song
+    ? `url("https://i.ytimg.com/vi/${encodeURIComponent(song.youtubeId)}/hqdefault.jpg")`
+    : '';
+}
+
+// Mặt loa ở trang chung: có bài thì hiện ảnh bài đó, không thì là lưới chấm
+export function renderArt(el: HTMLElement, state: StateDTO): void {
+  setArt(el, state.current);
+}
+
+// Thanh thu gọn ghim trên cùng khi đã cuộn qua radio. Trình phát YouTube không bị di chuyển nên nhạc không ngắt
+export function bindMini(): (state: StateDTO) => void {
+  const mini = document.getElementById('mini') as HTMLElement;
+  const radio = document.querySelector('.radio') as HTMLElement;
+  const art = document.getElementById('miniArt') as HTMLElement;
+  const songEl = document.getElementById('miniSong') as HTMLElement;
+  const playBtn = document.getElementById('miniPlay') as HTMLButtonElement | null;
+  ensureEq(document.getElementById('miniEq') as HTMLElement, 16);
+
+  new IntersectionObserver(
+    ([entry]) => mini.classList.toggle('show', !entry.isIntersecting && entry.boundingClientRect.bottom < 80),
+    { rootMargin: '-64px 0px 0px 0px' },
+  ).observe(radio);
+
+  // Nút trên thanh chỉ bấm hộ nút gốc, để logic phát nhạc nằm một chỗ
+  mini.addEventListener('click', (e) => {
+    const id = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-proxy]')?.dataset.proxy;
+    if (id) document.getElementById(id)?.click();
+  });
+
+  return (state) => {
+    const song = state.current;
+    setArt(art, song);
+    songEl.innerHTML = song
+      ? `<b>${esc(song.title)}</b><span>${modeText(state)} · ${esc(song.requesterName)} gửi</span>`
+      : '<b>Chưa phát bài nào</b>';
+    if (playBtn) {
+      const playing = state.player.mode === 'PLAYING';
+      playBtn.textContent = playing ? 'Tạm dừng' : 'Phát';
+      playBtn.dataset.proxy = playing ? 'btnPause' : 'btnStart';
+    }
+  };
 }
 
 // Hàng chờ và "đã phát" đã tách tab ⇒ chỉ cần nhãn cho trường hợp bất thường
@@ -124,7 +181,7 @@ export function renderRows(
   if (songs.length === 0) {
     const msg =
       opts.tab === 'queue' ? 'Hàng chờ đang trống. Bấm Gửi bài để thêm.' : 'Hôm nay chưa phát bài nào.';
-    tbody.innerHTML = `<tr class="empty"><td colspan="${opts.admin ? 5 : 4}">${msg}</td></tr>`;
+    tbody.innerHTML = `<tr class="empty"><td colspan="5">${msg}</td></tr>`;
     return;
   }
 
@@ -139,8 +196,14 @@ export function renderRows(
         ? `<td class="col-msg">${esc(song.podcastText)}</td>`
         : '<td class="col-msg none">Không có lời nhắn</td>';
 
+      const replayBtn =
+        opts.tab === 'played'
+          ? `<button class="btn sm" type="button" data-act="replay" data-id="${id}" aria-label="Phát lại ${esc(song.title)}">Phát lại</button>`
+          : '';
       let actCell = '';
-      if (opts.admin) {
+      if (!opts.admin) {
+        if (replayBtn) actCell = `<td class="col-act"><div class="act">${replayBtn}</div></td>`;
+      } else {
         const editBtn =
           song.status === 'QUEUED'
             ? `<button class="btn sm" type="button" data-act="edit" data-id="${id}">Sửa</button>`
@@ -149,7 +212,7 @@ export function renderRows(
           song.status !== 'PLAYING'
             ? `<button class="btn sm danger" type="button" data-act="delete" data-id="${id}">Xoá</button>`
             : '';
-        actCell = `<td class="col-act"><div class="act">${editBtn}${delBtn}</div></td>`;
+        actCell = `<td class="col-act"><div class="act">${replayBtn}${editBtn}${delBtn}</div></td>`;
       }
 
       return `
@@ -208,7 +271,7 @@ export function renderVoicePicker(
 export function bindAddSongModal(opts: {
   getVoices: () => Voice[];
   onAdded: () => void;
-}): { open: () => void; close: () => void } {
+}): { open: () => void; openWithUrl: (url: string) => void; close: () => void } {
   const modal = document.getElementById('addModal') as HTMLElement;
   const openBtn = document.getElementById('openAdd') as HTMLButtonElement;
   const closeBtn = document.getElementById('closeAdd') as HTMLButtonElement;
@@ -224,6 +287,7 @@ export function bindAddSongModal(opts: {
   let selectedVoiceId = '';
   let previewTimer: number | undefined;
   let previewSeq = 0;
+  let opener: HTMLElement | null = null;
 
   let activeAudio: HTMLAudioElement | null = null;
   let activeAudioUrl: string | null = null;
@@ -293,6 +357,7 @@ export function bindAddSongModal(opts: {
   };
 
   const open = () => {
+    opener = document.activeElement as HTMLElement | null;
     const savedName = localStorage.getItem(NAME_STORAGE_KEY);
     if (savedName && !nameInput.value) {
       nameInput.value = savedName;
@@ -307,7 +372,16 @@ export function bindAddSongModal(opts: {
   const close = () => {
     stopPreviewAudio();
     modal.classList.remove('show');
-    openBtn.focus();
+    // Trả focus về nút đã mở hộp thoại, không kéo trang về đầu khi mở từ thanh thu gọn
+    (opener?.isConnected ? opener : openBtn).focus({ preventScroll: true });
+  };
+
+  // Phát lại từ trang chung: điền sẵn link, người gửi tự nhập tên và lời nhắn mới
+  const openWithUrl = (url: string) => {
+    open();
+    urlInput.value = url;
+    urlInput.dispatchEvent(new Event('input'));
+    (nameInput.value ? textInput : nameInput).focus();
   };
 
   openBtn.onclick = open;
@@ -392,5 +466,5 @@ export function bindAddSongModal(opts: {
     }
   };
 
-  return { open, close };
+  return { open, openWithUrl, close };
 }

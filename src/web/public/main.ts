@@ -1,13 +1,16 @@
 import type { StateDTO, Voice } from '../../../shared/types';
 import { pollDelayMs } from '../../../shared/poll';
 import { getState, getVoices } from '../shared/api';
-import { bindAddSongModal, fmtElapsed, renderDial, renderNow, renderRows, toast } from '../shared/ui';
+import { bindAddSongModal, bindMini, fmtElapsed, renderArt, renderDial, renderNow, renderRows, toast } from '../shared/ui';
 
 const nowEl = document.getElementById('now') as HTMLElement;
 const dialEl = document.getElementById('dial') as HTMLElement;
+const speakerEl = document.getElementById('speaker') as HTMLElement;
 const rowsEl = document.getElementById('rows') as HTMLElement;
 const tabQueueBtn = document.getElementById('tab-queue') as HTMLButtonElement;
 const tabPlayedBtn = document.getElementById('tab-played') as HTMLButtonElement;
+
+const renderMini = bindMini();
 
 let voices: Voice[] = [];
 let currentState: StateDTO | null = null;
@@ -65,7 +68,9 @@ async function refresh(force = false): Promise<void> {
       currentState = nextState;
       lastVersion = nextState.version;
       renderNow(nowEl, nextState);
+      renderArt(speakerEl, nextState);
       renderDial(dialEl, nextState);
+      renderMini(nextState);
       updateTabCounts(nextState);
       renderTable(nextState);
     }
@@ -100,11 +105,17 @@ window.setInterval(() => {
   }
 }, 1000);
 
-bindAddSongModal({
+const addModal = bindAddSongModal({
   getVoices: () => voices,
   onAdded: () => {
     void refresh(true);
   },
+});
+
+rowsEl.addEventListener('click', (e) => {
+  const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('[data-act="replay"]');
+  const song = currentState?.played.find((s) => s.id === btn?.dataset.id);
+  if (song) addModal.openWithUrl(`https://www.youtube.com/watch?v=${song.youtubeId}`);
 });
 
 void getVoices()

@@ -76,4 +76,6 @@ export const LIMITS = {
   songsPerSenderPer10Min: 3,
   songsPerIpPer10Min: 30,
   previewPerIpPerMin: 30,
+  loginMaxFailures: 5,
+  loginLockMinutes: 15,
 } as const;

@@ -149,6 +149,45 @@ export async function getState(): Promise<StateDTO> {
   };
 }
 
+// Thêm vào cuối hàng chờ; máy loa đang chờ bài thì phát luôn. Gọi trong transaction.
+async function enqueue(
+  tx: Prisma.TransactionClient,
+  data: Omit<Prisma.SongUncheckedCreateInput, 'status' | 'position'>,
+): Promise<SongRow> {
+  const state = await lockState(tx);
+  // Kiểm trùng sau khi khoá: 2 người gửi cùng 1 link cùng lúc đều qua được lần kiểm trước đó
+  const duplicate = await tx.song.findFirst({
+    where: { youtubeId: data.youtubeId, status: { in: ['QUEUED', 'PLAYING'] } },
+    select: { id: true },
+  });
+  if (duplicate) {
+    throw new HttpError(409, 'Bài này đã có trong hàng chờ');
+  }
+  const agg = await tx.song.aggregate({
+    where: { status: 'QUEUED' },
+    _max: { position: true },
+  });
+  const shouldPlayNow = state.mode === 'PLAYING' && state.currentSongId == null;
+
+  const song = await tx.song.create({
+    data: {
+      ...data,
+      status: shouldPlayNow ? 'PLAYING' : 'QUEUED',
+      position: (agg._max.position ?? 0) + 1,
+    },
+    select: SONG_SELECT,
+  });
+
+  await tx.playerState.update({
+    where: { id: 1 },
+    data: shouldPlayNow
+      ? { currentSongId: song.id, startedAt: new Date(), version: { increment: 1 } }
+      : { version: { increment: 1 } },
+  });
+
+  return song;
+}
+
 export async function addSong(body: unknown, ip: string): Promise<SongDTO> {
   const parsed = addSongSchema.parse(body);
   const podcastText = parsed.podcastText && parsed.podcastText.length > 0 ? parsed.podcastText : null;
@@ -192,52 +231,45 @@ export async function addSong(body: unknown, ip: string): Promise<SongDTO> {
 
   // Dùng $transaction + tăng PlayerState.version để các client polling phát hiện thay đổi đồng bộ
   const created = await prisma.$transaction(async (tx) => {
-    const state = await lockState(tx);
-    // Kiểm trùng lần nữa sau khi khoá: 2 người gửi cùng 1 link cùng lúc đều qua được lần kiểm ở trên
-    const dupLocked = await tx.song.findFirst({
-      where: { youtubeId, status: { in: ['QUEUED', 'PLAYING'] } },
-      select: { id: true },
+    return enqueue(tx, {
+      youtubeId,
+      title: preview.title,
+      channel: preview.channel,
+      thumbnailUrl: preview.thumbnailUrl,
+      requesterName: parsed.requesterName,
+      podcastText,
+      voiceId,
+      podcastAudio: tts ? new Uint8Array(tts.audio) : null,
+      podcastMime: tts ? tts.mime : null,
+      ipHash,
     });
-    if (dupLocked) {
-      throw new HttpError(409, 'Bài này đã có trong hàng chờ');
-    }
-    const agg = await tx.song.aggregate({
-      where: { status: 'QUEUED' },
-      _max: { position: true },
-    });
-    const position = (agg._max.position ?? 0) + 1;
-    const shouldPlayNow = state.mode === 'PLAYING' && state.currentSongId == null;
-    const now = new Date();
-
-    const song = await tx.song.create({
-      data: {
-        youtubeId,
-        title: preview.title,
-        channel: preview.channel,
-        thumbnailUrl: preview.thumbnailUrl,
-        requesterName: parsed.requesterName,
-        podcastText,
-        voiceId,
-        podcastAudio: tts ? new Uint8Array(tts.audio) : null,
-        podcastMime: tts ? tts.mime : null,
-        status: shouldPlayNow ? 'PLAYING' : 'QUEUED',
-        position,
-        ipHash,
-      },
-      select: SONG_SELECT,
-    });
-
-    await tx.playerState.update({
-      where: { id: 1 },
-      data: shouldPlayNow
-        ? { currentSongId: song.id, startedAt: now, version: { increment: 1 } }
-        : { version: { increment: 1 } },
-    });
-
-    return song;
   });
 
   return toDTO(created);
+}
+
+// Tạo bản sao ở cuối hàng chờ (giữ nguyên lời nhắn và audio), bài cũ vẫn nằm trong "Đã phát hôm nay"
+export async function replaySong(id: string): Promise<StateDTO> {
+  await prisma.$transaction(async (tx) => {
+    const song = await tx.song.findUnique({ where: { id } });
+    if (!song) {
+      throw new HttpError(404, 'Không tìm thấy bài hát');
+    }
+    await enqueue(tx, {
+      youtubeId: song.youtubeId,
+      title: song.title,
+      channel: song.channel,
+      thumbnailUrl: song.thumbnailUrl,
+      requesterName: song.requesterName,
+      podcastText: song.podcastText,
+      voiceId: song.voiceId,
+      podcastAudio: song.podcastAudio,
+      podcastMime: song.podcastMime,
+      ipHash: 'admin-replay', // không tính vào giới hạn gửi bài của người gửi gốc
+    });
+  });
+
+  return getState();
 }
 
 export async function getPodcast(id: string): Promise<{ audio: Buffer; mime: string }> {

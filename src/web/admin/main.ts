@@ -10,10 +10,12 @@ import {
   playerStart,
   previewTts,
   reorder,
+  replaySong,
   updateSong,
 } from '../shared/api';
 import {
   bindAddSongModal,
+  bindMini,
   fmtElapsed,
   renderDial,
   renderNow,
@@ -53,6 +55,8 @@ const editVoicesEl = document.getElementById('e-voices') as HTMLElement;
 const editErrorEl = document.getElementById('edit-error') as HTMLElement;
 const closeEditBtn = document.getElementById('closeEdit') as HTMLButtonElement;
 const saveEditBtn = document.getElementById('saveEdit') as HTMLButtonElement;
+
+const renderMini = bindMini();
 
 let voices: Voice[] = [];
 let currentState: StateDTO | null = null;
@@ -198,6 +202,7 @@ function applyState(state: StateDTO, skipPlayerSync = false): void {
 
   renderNow(nowEl, state);
   renderDial(dialEl, state);
+  renderMini(state);
   renderList(state);
   updatePlayerStatus(state);
 
@@ -551,6 +556,19 @@ rowsEl.addEventListener('click', async (e) => {
   if (act === 'edit') {
     const song = currentState?.queue.find((s) => s.id === id);
     if (song) openEditModal(song);
+    return;
+  }
+
+  if (act === 'replay') {
+    btn.disabled = true;
+    try {
+      applyState(await replaySong(id));
+      toast('Đã thêm lại vào hàng chờ', 'ok');
+    } catch (err) {
+      handleAdminError(err);
+    } finally {
+      btn.disabled = false;
+    }
     return;
   }
 

@@ -54,3 +54,12 @@ model PlayerState {
   version       Int        @default(0) // tăng mỗi lần có thay đổi ⇒ client biết có cần vẽ lại
   updatedAt     DateTime   @updatedAt
 }
+
+// Mỗi lần nhập sai mật khẩu admin là 1 dòng; đăng nhập đúng hoặc quá 15 phút thì xoá
+model LoginFailure {
+  id        String   @id @default(cuid())
+  ipHash    String
+  createdAt DateTime @default(now())
+
+  @@index([ipHash, createdAt])
+}
