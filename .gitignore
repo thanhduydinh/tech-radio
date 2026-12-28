@@ -4,3 +4,4 @@ dist
 api/node_modules
 api/dist
 *.tsbuildinfo
+.env.test

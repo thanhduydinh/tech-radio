@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { StateService } from './state.service.js';
-import { PlayerMode, PlayerState } from './player-state.entity.js';
+import { PlayerMode } from './player-state.entity.js';
 import { Song, SongStatus } from './song.entity.js';
 import { NextDto } from './dto/next.dto.js';
 import { lockPlayerState } from './player-lock.js';
@@ -82,7 +82,7 @@ export class PlayerService {
       } else {
         ps.currentSongId = null;
         ps.startedAt = null;
-        ps.mode = PlayerMode.STOPPED;
+        // Giữ mode = PLAYING: máy vẫn bật, bài gửi sau sẽ tự phát (autoPlay trong addSong)
       }
 
       ps.version++;

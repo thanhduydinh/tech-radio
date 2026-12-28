@@ -46,7 +46,7 @@ export class YoutubeService {
 
     return {
       youtubeId,
-      title: data.title ?? null,
+      title: data.title ?? youtubeId,
       channel: data.author_name ?? null,
       thumbnailUrl: data.thumbnail_url ?? null,
     };

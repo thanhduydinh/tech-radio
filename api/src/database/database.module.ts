@@ -8,8 +8,12 @@ import { buildTypeOrmOptions } from './typeorm.options.js';
   imports: [
     TypeOrmModule.forRootAsync({
       inject: [ConfigService],
-      useFactory: (cs: ConfigService) =>
-        buildTypeOrmOptions(cs.getOrThrow<DatabaseConfig>('database')),
+      useFactory: (cs: ConfigService) => ({
+        ...buildTypeOrmOptions(cs.getOrThrow<DatabaseConfig>('database')),
+        // Lấy entity từ forFeature của từng module: đường dẫn *.entity.js chỉ khớp
+        // khi chạy từ dist/, còn test e2e chạy thẳng file .ts trong src/
+        autoLoadEntities: true,
+      }),
     }),
   ],
 })

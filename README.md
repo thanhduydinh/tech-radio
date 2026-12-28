@@ -1,11 +1,11 @@
-# Tech Radio — Repo thực hành Backend (NestJS + Prisma)
+# Tech Radio — Repo thực hành Backend (NestJS + TypeORM)
 
 Repo này dùng để học viên tự xây dựng Backend cho ứng dụng **Tech Radio** theo hướng dẫn ở trang **🛠 Dự án thực hành** trong app học.
 
 ## Cấu trúc thư mục
 
 - `web/`: Frontend (Vite + TypeScript) đã dựng sẵn hoàn chỉnh — **chỉ cần chạy**, không cần sửa. Tự động proxy mọi request `/api/*` sang `http://127.0.0.1:3000`.
-- `api/`: Backend (NestJS + Prisma + PostgreSQL) — học viên tự khởi tạo và code từng bước theo lộ trình.
+- `api/`: Backend (NestJS + TypeORM + PostgreSQL) — học viên tự khởi tạo và code từng bước theo lộ trình.
 
 ## Chạy Frontend (`web/`)
 

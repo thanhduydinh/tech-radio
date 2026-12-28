@@ -1,9 +1,9 @@
-import { createHash } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
   HttpException,
   HttpStatus,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -13,11 +13,14 @@ import { lockPlayerState } from './player-lock.js';
 import { PlayerMode } from './player-state.entity.js';
 import { Song, SongStatus } from './song.entity.js';
 import { toSongDto } from './song.dto.js';
-import { DEFAULT_VOICE_ID } from './voices.js';
+import { DEFAULT_VOICE_ID, findVoice } from './voices.js';
 import { YoutubeService } from './youtube.service.js';
 import { parseYoutubeId } from './youtube.util.js';
 import { StateService } from './state.service.js';
 import { ConfigService } from '@nestjs/config';
+import { hashIp } from '../common/hash-ip.js';
+import { TTS_PROVIDER, type TtsProvider } from '../tts/tts.interface.js';
+import { UpdateSongDto } from './dto/update-song.dto.js';
 
 const RATE_LIMIT = 3; // bài
 const RATE_WINDOW_MS = 10 * 60 * 1000; // 10 phút
@@ -29,15 +32,8 @@ export class SongsService {
     private readonly youtubeService: YoutubeService,
     private readonly stateService: StateService,
     private readonly config: ConfigService,
+    @Inject(TTS_PROVIDER) private readonly tts: TtsProvider,
   ) {}
-
-  private hashIp(ip: string): string {
-    const salt = this.config.getOrThrow<string>('IP_SALT');
-    return createHash('sha256')
-      .update(salt + ':' + ip)
-      .digest('hex')
-      .slice(0, 32);
-  }
 
   async addSong(dto: AddSongDto, ip: string) {
     // ---- NGOÀI transaction: việc chậm / không đụng DB ----
@@ -48,7 +44,7 @@ export class SongsService {
     }
 
     // 2. Chặn spam TRƯỚC khi gọi YouTube: tối đa RATE_LIMIT bài / RATE_WINDOW_MS / IP
-    const ipHash = this.hashIp(ip || 'unknown');
+    const ipHash = hashIp(ip, this.config.getOrThrow<string>('IP_SALT'));
     const since = new Date(Date.now() - RATE_WINDOW_MS);
     const recent = await this.ds.manager.count(Song, {
       where: { ipHash, createdAt: MoreThanOrEqual(since) },
@@ -68,12 +64,18 @@ export class SongsService {
       ? dto.voiceId?.trim() || DEFAULT_VOICE_ID
       : null;
 
+    // 4. Tạo giọng đọc, cũng TRƯỚC transaction (có thể mất vài giây)
+    const tts =
+      podcastText && voiceId
+        ? await this.tts.synthesize(podcastText, voiceId)
+        : null;
+
     // ---- TRONG transaction: nhanh, có khoá ----
     return this.ds.transaction(async (manager) => {
-      // 3. Khoá dòng player_state đầu tiên
+      // 5. Khoá dòng player_state đầu tiên
       const ps = await lockPlayerState(manager);
 
-      // 4. Kiểm trùng trên các bài đang QUEUED hoặc PLAYING
+      // 6. Kiểm trùng trên các bài đang QUEUED hoặc PLAYING
       const dup = await manager.exists(Song, {
         where: {
           youtubeId,
@@ -84,29 +86,33 @@ export class SongsService {
         throw new ConflictException('Bài này đã có trong hàng chờ');
       }
 
-      // 5. Đang phát mà chưa có bài ⇒ phát luôn bài này
+      // 7. Đang phát mà chưa có bài ⇒ phát luôn bài này
       const autoPlay =
         ps.mode === PlayerMode.PLAYING && ps.currentSongId === null;
 
-      // 6. position = MAX(position của các bài QUEUED) + 1
+      // 8. position = MAX(position của các bài QUEUED) + 1
       const max = await manager.maximum(Song, 'position', {
         status: SongStatus.QUEUED,
       });
 
-      // 7. Lưu bài (Object.assign vì DeepPartial của create() không nhận null)
+      // 9. Lưu bài (Object.assign vì DeepPartial của create() không nhận null)
       const song = Object.assign(manager.create(Song), {
         youtubeId,
         title: oembed.title,
+        channel: oembed.channel,
+        thumbnailUrl: oembed.thumbnailUrl,
         requesterName: dto.requesterName.trim(),
         podcastText,
         voiceId,
+        podcastAudio: tts?.audio ?? null,
+        podcastMime: tts?.mime ?? null,
         status: autoPlay ? SongStatus.PLAYING : SongStatus.QUEUED,
         position: (max ?? 0) + 1,
         ipHash,
       });
       const saved = await manager.save(song);
 
-      // 8. Cập nhật player_state
+      // 10. Cập nhật player_state
       if (autoPlay) {
         ps.currentSongId = saved.id;
         ps.startedAt = new Date();
@@ -115,6 +121,63 @@ export class SongsService {
       await manager.save(ps);
 
       return toSongDto(saved);
+    });
+  }
+
+  async getPodcast(id: string) {
+    const song = await this.ds.manager.findOne(Song, {
+      where: { id },
+      // podcastAudio có select: false ⇒ phải chọn tường minh mới đọc được
+      select: { id: true, podcastAudio: true, podcastMime: true },
+    });
+    if (!song?.podcastAudio || !song.podcastMime) {
+      throw new NotFoundException('Không có lời nhắn');
+    }
+    return { audio: song.podcastAudio, mime: song.podcastMime };
+  }
+
+  async updateSong(id: string, dto: UpdateSongDto) {
+    // ---- NGOÀI transaction: quyết định lời nhắn / giọng, tạo tiếng nếu cần ----
+    const old = await this.ds.manager.findOne(Song, { where: { id } });
+    if (!old) throw new NotFoundException('Không tìm thấy bài hát');
+
+    // undefined = không gửi ⇒ giữ cũ; null hoặc "" ⇒ xoá lời nhắn
+    const text =
+      dto.podcastText === undefined ? old.podcastText : dto.podcastText || null;
+    // Bài cũ có thể mang id giọng đã bỏ ⇒ findVoice không thấy thì về giọng mặc định
+    const voiceId = text
+      ? (dto.voiceId ?? findVoice(old.voiceId)?.id ?? DEFAULT_VOICE_ID)
+      : null;
+
+    const audioOutdated =
+      text !== old.podcastText || voiceId !== old.voiceId || !old.podcastMime;
+    const tts =
+      text && voiceId && audioOutdated
+        ? await this.tts.synthesize(text, voiceId)
+        : null;
+
+    // ---- TRONG transaction: chỉ ghi DB ----
+    return this.ds.transaction(async (manager) => {
+      const ps = await lockPlayerState(manager);
+      const song = await manager.findOne(Song, { where: { id } });
+      // Có thể vừa bị xoá trong lúc tạo tiếng
+      if (!song) throw new NotFoundException('Không tìm thấy bài hát');
+
+      if (dto.requesterName) song.requesterName = dto.requesterName;
+      song.podcastText = text;
+      song.voiceId = voiceId;
+      if (!text) {
+        song.podcastAudio = null;
+        song.podcastMime = null;
+      } else if (tts) {
+        song.podcastAudio = tts.audio;
+        song.podcastMime = tts.mime;
+      }
+      await manager.save(song); // updatedAt đổi ⇒ podcastUrl có ?v= mới
+
+      ps.version += 1;
+      await manager.save(ps);
+      return toSongDto(song);
     });
   }
 

@@ -3,9 +3,13 @@ import {
   Body,
   Controller,
   Get,
+  Header,
+  Param,
+  ParseUUIDPipe,
   Post,
   Query,
   Req,
+  StreamableFile,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import type { FastifyRequest } from 'fastify';
@@ -51,5 +55,13 @@ export class RadioController {
   @Post('songs')
   addSong(@Body() dto: AddSongDto, @Req() req: FastifyRequest) {
     return this.songsService.addSong(dto, req.ip);
+  }
+
+  // Công khai: thẻ <audio> không gửi được header Authorization
+  @Get('songs/:id/podcast')
+  @Header('Cache-Control', 'public, max-age=86400') // URL có ?v= nên sửa xong vẫn tải bản mới
+  async getPodcast(@Param('id', ParseUUIDPipe) id: string) {
+    const { audio, mime } = await this.songsService.getPodcast(id);
+    return new StreamableFile(audio, { type: mime, length: audio.length });
   }
 }
