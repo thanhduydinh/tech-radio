@@ -9,6 +9,7 @@ import { JwtService } from '@nestjs/jwt';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { DataSource, LessThanOrEqual } from 'typeorm';
 import { hashIp } from '../common/hash-ip.js';
+import { logBuoc } from '../common/log-buoc.js';
 import { LoginFailure } from './login-failure.entity.js';
 
 const MAX_FAILURES = 5; // lần nhập sai
@@ -48,18 +49,22 @@ export class AuthService {
         order: { createdAt: 'ASC' },
       });
 
+      logBuoc('Database', 'số lần sai trong 15 phút:', failures.length);
+
       // Đang khoá thì từ chối cả mật khẩu đúng, nếu không kẻ dò vẫn biết mình đoán trúng
       if (failures.length >= MAX_FAILURES) {
         const waitMs = failures[0].createdAt.getTime() + LOCK_MS - now;
         return { status: 'locked' as const, waitMs };
       }
       if (!this.checkPassword(password)) {
+        logBuoc('Database', 'sai mật khẩu → ghi thêm 1 lần sai');
         await manager.insert(LoginFailure, { ipHash });
         return {
           status: 'wrong' as const,
           left: MAX_FAILURES - failures.length - 1,
         };
       }
+      logBuoc('Service', 'đúng mật khẩu → xoá các lần sai, phát token');
       await manager.delete(LoginFailure, { ipHash });
       return { status: 'ok' as const };
     });

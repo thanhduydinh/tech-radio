@@ -12,6 +12,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import type { FastifyRequest } from 'fastify';
 import { hashIp } from '../common/hash-ip.js';
+import { logBuoc } from '../common/log-buoc.js';
 import { PreviewTtsDto } from './dto/preview-tts.dto.js';
 import { TTS_PROVIDER, type TtsProvider } from './tts.interface.js';
 
@@ -45,6 +46,7 @@ export class TtsController {
     recent.push(now);
     this.hits.set(key, recent);
 
+    logBuoc('Controller', 'nghe thử giọng', dto.voiceId);
     const { audio, mime } = await this.tts.synthesize(dto.text, dto.voiceId);
     return new StreamableFile(audio, { type: mime, length: audio.length });
   }

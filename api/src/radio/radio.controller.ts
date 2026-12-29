@@ -13,6 +13,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import type { FastifyRequest } from 'fastify';
+import { logBuoc } from '../common/log-buoc.js';
 import { AddSongDto } from './dto/add-song.dto.js';
 import { SongsService } from './songs.service.js';
 import { StateService } from './state.service.js';
@@ -54,6 +55,7 @@ export class RadioController {
 
   @Post('songs')
   addSong(@Body() dto: AddSongDto, @Req() req: FastifyRequest) {
+    logBuoc('Controller', 'POST /songs, DTO đã đúng → gọi addSong()');
     return this.songsService.addSong(dto, req.ip);
   }
 

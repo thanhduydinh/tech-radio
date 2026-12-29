@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, MoreThanOrEqual, Repository } from 'typeorm';
+import { logBuoc } from '../common/log-buoc.js';
 import { PlayerState } from './player-state.entity.js';
 import { Song, SongStatus } from './song.entity.js';
 import { toSongDto } from './song.dto.js';
@@ -21,6 +22,7 @@ export class StateService {
   ) {}
 
   async getState() {
+    logBuoc('Database', 'đọc máy phát, hàng chờ, bài đã phát hôm nay');
     const [playerState, queueRows, playedRows] = await Promise.all([
       this.playerStates.findOne({
         where: { id: 1 },

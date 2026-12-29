@@ -3,6 +3,7 @@ import {
   Injectable,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import { logBuoc } from '../common/log-buoc.js';
 
 @Injectable()
 export class YoutubeService {
@@ -10,12 +11,14 @@ export class YoutubeService {
     const url =
       'https://www.youtube.com/oembed?format=json&url=https://www.youtube.com/watch?v=' +
       youtubeId;
+    logBuoc('YouTube', 'hỏi thông tin video', youtubeId);
     let res: Response;
     try {
       res = await fetch(url, { signal: AbortSignal.timeout(5000) }); // tối đa 5 giây
     } catch {
       throw new BadGatewayException('Không kết nối được YouTube');
     }
+    logBuoc('YouTube', 'trả lời mã', res.status);
     if (res.status === 401 || res.status === 403) {
       throw new UnprocessableEntityException(
         'Video này không cho phát nhúng ngoài YouTube',

@@ -19,6 +19,7 @@ import { parseYoutubeId } from './youtube.util.js';
 import { StateService } from './state.service.js';
 import { ConfigService } from '@nestjs/config';
 import { hashIp } from '../common/hash-ip.js';
+import { logBuoc } from '../common/log-buoc.js';
 import { TTS_PROVIDER, type TtsProvider } from '../tts/tts.interface.js';
 import { UpdateSongDto } from './dto/update-song.dto.js';
 
@@ -39,6 +40,7 @@ export class SongsService {
     // ---- NGOÀI transaction: việc chậm / không đụng DB ----
     // 1. Tách youtubeId trước (sai → 400 ngay, không gọi YouTube)
     const youtubeId = parseYoutubeId(dto.url);
+    logBuoc('Service', 'addSong 1: mã video =', youtubeId);
     if (!youtubeId) {
       throw new BadRequestException('Link YouTube không hợp lệ');
     }
@@ -49,6 +51,7 @@ export class SongsService {
     const recent = await this.ds.manager.count(Song, {
       where: { ipHash, createdAt: MoreThanOrEqual(since) },
     });
+    logBuoc('Service', 'addSong 2: IP này gửi', recent, 'bài trong 10 phút');
     if (recent >= RATE_LIMIT) {
       throw new HttpException(
         'Bạn gửi nhanh quá, thử lại sau ít phút',
@@ -57,6 +60,7 @@ export class SongsService {
     }
 
     // 3. Gọi oEmbed TRƯỚC khi chạm transaction (lỗi mạng/video tự ném 422 / 502)
+    logBuoc('Service', 'addSong 3: hỏi YouTube tên bài');
     const oembed = await this.youtubeService.fetchOembed(youtubeId);
 
     const podcastText = dto.podcastText?.trim() || null;
@@ -65,11 +69,17 @@ export class SongsService {
       : null;
 
     // 4. Tạo giọng đọc, cũng TRƯỚC transaction (có thể mất vài giây)
+    logBuoc(
+      'Service',
+      'addSong 4:',
+      podcastText ? 'tạo giọng đọc' : 'không có lời nhắn, bỏ qua giọng đọc',
+    );
     const tts =
       podcastText && voiceId
         ? await this.tts.synthesize(podcastText, voiceId)
         : null;
 
+    logBuoc('Service', 'addSong 5: mở transaction');
     // ---- TRONG transaction: nhanh, có khoá ----
     return this.ds.transaction(async (manager) => {
       // 5. Khoá dòng player_state đầu tiên
@@ -82,6 +92,7 @@ export class SongsService {
           status: In([SongStatus.QUEUED, SongStatus.PLAYING]),
         },
       });
+      logBuoc('Service', 'addSong 6: bài trùng?', dup);
       if (dup) {
         throw new ConflictException('Bài này đã có trong hàng chờ');
       }
@@ -89,6 +100,8 @@ export class SongsService {
       // 7. Đang phát mà chưa có bài ⇒ phát luôn bài này
       const autoPlay =
         ps.mode === PlayerMode.PLAYING && ps.currentSongId === null;
+
+      logBuoc('Service', 'addSong 7: loa đang rảnh, phát luôn?', autoPlay);
 
       // 8. position = MAX(position của các bài QUEUED) + 1
       const max = await manager.maximum(Song, 'position', {
@@ -111,6 +124,7 @@ export class SongsService {
         ipHash,
       });
       const saved = await manager.save(song);
+      logBuoc('Database', 'addSong 9: đã lưu bài, số thứ tự', saved.position);
 
       // 10. Cập nhật player_state
       if (autoPlay) {
@@ -156,6 +170,8 @@ export class SongsService {
         ? await this.tts.synthesize(text, voiceId)
         : null;
 
+    logBuoc('Service', 'cần tạo lại giọng đọc?', tts !== null);
+
     // ---- TRONG transaction: chỉ ghi DB ----
     return this.ds.transaction(async (manager) => {
       const ps = await lockPlayerState(manager);
@@ -189,6 +205,7 @@ export class SongsService {
       if (song.status === SongStatus.PLAYING) {
         throw new ConflictException('Bài đang phát — bấm Bỏ qua trước');
       }
+      logBuoc('Database', 'xoá bài');
       await manager.remove(song);
       ps.version += 1;
       await manager.save(ps);
@@ -207,6 +224,7 @@ export class SongsService {
         ids.length === queued.length && // không thiếu, không thừa
         new Set(ids).size === ids.length && // không trùng
         ids.every((id) => current.has(id)); // không có id lạ
+      logBuoc('Service', 'danh sách gửi lên khớp hàng chờ?', valid);
       if (!valid) {
         throw new BadRequestException(
           'Danh sách sắp xếp không khớp hàng chờ hiện tại',

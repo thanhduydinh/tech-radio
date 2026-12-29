@@ -7,6 +7,7 @@ import {
   NestFastifyApplication,
 } from '@nestjs/platform-fastify';
 import { AppModule } from './app.module.js';
+import { ganLogBuoc } from './common/log-buoc.js';
 import { setupApp } from './setup-app.js';
 
 async function bootstrap() {
@@ -27,6 +28,7 @@ async function bootstrap() {
     }),
   );
   setupApp(app);
+  ganLogBuoc(app); // in từng bước xử lý để vừa chạy vừa đọc code
 
   // Mỗi request 1 dòng log. KHÔNG log body (có mật khẩu) và header authorization
   const http = new Logger('HTTP');

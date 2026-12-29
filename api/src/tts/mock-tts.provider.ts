@@ -1,3 +1,4 @@
+import { logBuoc } from '../common/log-buoc.js';
 import type { TtsProvider, TtsResult } from './tts.interface.js';
 
 const SAMPLE_RATE = 16000; // 16 kHz
@@ -8,6 +9,7 @@ const AMPLITUDE = 8000; // < 32767 để không tràn Int16
 // Không gọi mạng: tự tạo WAV PCM 16-bit mono 16 kHz, tiếng bíp dài theo lời nhắn
 export class MockTtsProvider implements TtsProvider {
   async synthesize(text: string): Promise<TtsResult> {
+    logBuoc('Giọng đọc', 'tạo tiếng bíp giả (TTS_ENGINE để trống)');
     const seconds = Math.min(1 + text.length / 30, 8);
     const samples = Math.floor(SAMPLE_RATE * seconds);
     const dataSize = samples * BYTES_PER_SAMPLE;

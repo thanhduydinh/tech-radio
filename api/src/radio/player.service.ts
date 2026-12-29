@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
+import { logBuoc } from '../common/log-buoc.js';
 import { StateService } from './state.service.js';
 import { PlayerMode } from './player-state.entity.js';
 import { Song, SongStatus } from './song.entity.js';
@@ -27,6 +28,7 @@ export class PlayerService {
           order: { position: 'ASC', createdAt: 'ASC' },
         });
 
+        logBuoc('Service', song ? 'lấy bài đầu hàng chờ' : 'hàng chờ trống');
         if (song) {
           song.status = SongStatus.PLAYING;
           ps.currentSongId = song.id;
@@ -57,9 +59,11 @@ export class PlayerService {
       const ps = await lockPlayerState(manager);
 
       if (ps.currentSongId !== dto.currentSongId) {
+        logBuoc('Service', 'bài này đã được chuyển rồi → không làm gì');
         return; // FE gửi nhầm songId, bỏ qua
       }
 
+      logBuoc('Database', 'bài hiện tại →', dto.result);
       const old = await manager.findOneOrFail(Song, {
         where: { id: dto.currentSongId },
       });
@@ -74,6 +78,7 @@ export class PlayerService {
         order: { position: 'ASC', createdAt: 'ASC' },
       });
 
+      logBuoc('Service', nextSong ? 'phát bài kế tiếp' : 'hết bài, loa chờ');
       if (nextSong) {
         nextSong.status = SongStatus.PLAYING;
         ps.currentSongId = nextSong.id;

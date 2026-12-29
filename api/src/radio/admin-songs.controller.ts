@@ -9,6 +9,7 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
+import { logBuoc } from '../common/log-buoc.js';
 import { SongsService } from './songs.service.js';
 import { ReorderDto } from './dto/reorder.dto.js';
 import { UpdateSongDto } from './dto/update-song.dto.js';
@@ -22,18 +23,21 @@ export class AdminSongsController {
 
   @Patch(':id')
   update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateSongDto) {
+    logBuoc('Controller', 'gọi updateSong()');
     return this.songsService.updateSong(id, dto);
   }
 
   @Delete(':id')
   @HttpCode(200)
   remove(@Param('id', ParseUUIDPipe) id: string) {
+    logBuoc('Controller', 'gọi removeSong()');
     return this.songsService.removeSong(id);
   }
 
   @Post('reorder')
   @HttpCode(200)
   reorder(@Body() dto: ReorderDto) {
+    logBuoc('Controller', 'gọi reorder()');
     return this.songsService.reorder(dto.ids);
   }
 }

@@ -1,4 +1,5 @@
 import { Body, Controller, HttpCode, Post, UseGuards } from '@nestjs/common';
+import { logBuoc } from '../common/log-buoc.js';
 import { PlayerService } from './player.service.js';
 import { NextDto } from './dto/next.dto.js';
 import { AdminGuard } from '../auth/admin.guard.js';
@@ -15,18 +16,21 @@ export class PlayerController {
   @Post('start')
   @HttpCode(200)
   start() {
+    logBuoc('Controller', 'gọi playerService.start()');
     return this.playerService.start();
   }
 
   @Post('pause')
   @HttpCode(200)
   async pause() {
+    logBuoc('Controller', 'gọi playerService.pause()');
     return this.playerService.pause();
   }
 
   @Post('next')
   @HttpCode(200)
   async next(@Body() dto: NextDto) {
+    logBuoc('Controller', 'gọi playerService.next()');
     return this.playerService.next(dto);
   }
 }

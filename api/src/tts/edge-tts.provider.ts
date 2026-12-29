@@ -1,5 +1,6 @@
 import { BadGatewayException, Logger } from '@nestjs/common';
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
+import { logBuoc } from '../common/log-buoc.js';
 import type { TtsProvider, TtsResult } from './tts.interface.js';
 
 const FAIL = 'Không tạo được giọng đọc AI';
@@ -49,6 +50,7 @@ export class EdgeTtsProvider implements TtsProvider {
     const ssmlText = escapeXml(text);
     for (let attempt = 1; attempt <= 2; attempt++) {
       try {
+        logBuoc('Giọng đọc', 'thử Edge lần', attempt);
         const audio = await this.edgeOnce(ssmlText, voiceId);
         return { audio, mime: 'audio/mpeg' };
       } catch (err) {
@@ -60,6 +62,7 @@ export class EdgeTtsProvider implements TtsProvider {
     }
 
     // Edge hỏng 2 lần ⇒ giọng Google Dịch (có thể khác giọng đã chọn)
+    logBuoc('Giọng đọc', 'chuyển sang Google Dịch');
     this.logger.warn('Edge lỗi ⇒ dùng giọng Google Dịch');
     try {
       return { audio: await this.googleTranslate(text), mime: 'audio/mpeg' };
