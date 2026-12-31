@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Tech Radio</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-  <meta name="theme-color" content="#eadfcb" />
+  <meta name="theme-color" content="#f3f3f3" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700&family=JetBrains+Mono:wght@400;700&display=swap" />
@@ -61,27 +61,31 @@
 
 <div class="backdrop" id="addModal">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="add-title">
-    <h2 id="add-title">Thêm bài</h2>
+    <div class="modal-head">
+      <h2 id="add-title">Thêm bài</h2>
+      <button class="modal-x" id="closeAdd" type="button" aria-label="Đóng" title="Đóng"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+    </div>
     <div class="modal-body">
-      <div class="field">
+      <div class="field pick-song">
         <label for="f-url">Link YouTube</label>
         <input id="f-url" type="url" placeholder="Dán link YouTube vào đây" />
-        <div id="yt-preview"></div>
+        <div id="yt-preview" aria-live="polite"></div>
       </div>
       <div class="field">
         <label for="f-name">Tên bạn <span class="optional">(không bắt buộc)</span></label>
         <input id="f-name" maxlength="40" placeholder="Để trống sẽ hiện Ẩn danh" />
       </div>
       <div class="field">
-        <label for="f-text">Lời nhắn <span class="optional">(không bắt buộc)</span></label>
+        <div class="field-row">
+          <label for="f-text">Lời nhắn <span class="optional">(không bắt buộc)</span></label>
+          <span id="count">0/300</span>
+        </div>
         <textarea id="f-text" maxlength="300" placeholder="AI sẽ đọc lời nhắn trước khi vào bài"></textarea>
-        <div class="hint" id="count">0/300</div>
       </div>
       <div class="reading" id="f-reading"></div>
     </div>
     <div class="modal-foot">
       <div class="err-msg" role="alert" id="form-error"></div>
-      <button class="btn" id="closeAdd" type="button">Huỷ</button>
       <button class="btn primary" id="submitAdd" type="button">Thêm bài</button>
     </div>
   </div>
