@@ -18,6 +18,7 @@ import {
   bindDialogClose,
   bindMini,
   bindReadingOptions,
+  bindSeek,
   closeDialog,
   openDialog,
   clearArt,
@@ -25,6 +26,7 @@ import {
   renderArt,
   renderDial,
   renderLoadError,
+  renderNext,
   renderLoading,
   renderNow,
   renderRows,
@@ -45,6 +47,7 @@ const loginBtn = document.getElementById('loginBtn') as HTMLButtonElement;
 
 const nowEl = document.getElementById('now') as HTMLElement;
 const dialEl = document.getElementById('dial') as HTMLElement;
+const nextEl = document.getElementById('next') as HTMLElement;
 const btnStart = document.getElementById('btnStart') as HTMLButtonElement;
 const btnPause = document.getElementById('btnPause') as HTMLButtonElement;
 const btnSkip = document.getElementById('btnSkip') as HTMLButtonElement;
@@ -67,7 +70,7 @@ const editErrorEl = document.getElementById('edit-error') as HTMLElement;
 const closeEditBtn = document.getElementById('closeEdit') as HTMLButtonElement;
 const saveEditBtn = document.getElementById('saveEdit') as HTMLButtonElement;
 
-const renderMini = bindMini();
+const renderMini = bindMini(() => unlocked);
 
 let voices: Voice[] = [];
 let currentState: StateDTO | null = null;
@@ -90,7 +93,7 @@ const editReading = bindReadingOptions(
 function updatePlayerStatus(state: StateDTO): void {
   const { mode } = state.player;
   if (!unlocked) {
-    playerStatusEl.textContent = mode === 'PLAYING' ? 'Bấm Bắt đầu phát để mở khoá loa' : '';
+    playerStatusEl.textContent = mode === 'PLAYING' ? 'Bấm nút phát để mở loa' : '';
     return;
   }
   playerStatusEl.textContent =
@@ -158,6 +161,20 @@ const player = new RadioPlayer(
   },
 );
 
+const syncSeek = bindSeek(dialEl, {
+  getState: () => currentState,
+  canSeek: () => unlocked && player.canSeek(),
+  onSeek: (sec) => {
+    const positionSec = player.seek(sec);
+    if (positionSec === null || !currentState) return;
+    // Hiện ngay vị trí mới, không chờ server trả lời
+    currentState = {
+      ...currentState,
+      player: { ...currentState.player, positionSec, positionAt: new Date().toISOString() },
+    };
+  },
+});
+
 podVolInput.value = String(player.getPodcastVolume());
 podVolInput.addEventListener('input', () => {
   player.setPodcastVolume(Number(podVolInput.value));
@@ -199,6 +216,12 @@ function renderList(state: StateDTO, enter = false): void {
   renderRows(rowsEl, list, { admin: true, tab: activeTab, enter });
 }
 
+// Hai nút phát / tạm dừng thay chỗ nhau ⇒ người dùng bàn phím không bị mất vị trí
+function keepFocus(btn: HTMLButtonElement): () => void {
+  if (!btn.matches(':focus-visible')) return () => {};
+  return () => (btnPause.hidden ? btnStart : btnPause).focus();
+}
+
 function applyState(state: StateDTO, skipPlayerSync = false): void {
   const prevMode = lastMode;
   const isFirst = currentState === null;
@@ -227,12 +250,17 @@ function applyState(state: StateDTO, skipPlayerSync = false): void {
 
   renderNow(nowEl, state);
   renderDial(dialEl, state);
+  renderNext(nextEl, state);
   renderMini(state);
   preloadArt(state.queue[0]);
   renderList(state, isFirst);
   updatePlayerStatus(state);
+  syncSeek();
 
-  btnPause.disabled = state.player.mode !== 'PLAYING';
+  const canPause = unlocked && state.player.mode === 'PLAYING';
+  btnStart.hidden = canPause;
+  btnPause.hidden = !canPause;
+  btnPause.disabled = !canPause;
   btnSkip.disabled = !state.current;
 }
 
@@ -269,6 +297,7 @@ function startPolling(): void {
   schedulePoll();
   clockTimer = window.setInterval(() => {
     if (currentState) tickClock(dialEl, currentState);
+    syncSeek();
   }, 1000);
 }
 
@@ -332,6 +361,7 @@ pwInput.addEventListener('keydown', (e) => {
 btnStart.addEventListener('click', async () => {
   unlocked = true;
   player.unlock();
+  const refocus = keepFocus(btnStart);
   btnStart.disabled = true;
   setBusy(btnStart, true);
   try {
@@ -352,10 +382,12 @@ btnStart.addEventListener('click', async () => {
   } finally {
     btnStart.disabled = false;
     setBusy(btnStart, false);
+    refocus();
   }
 });
 
 btnPause.addEventListener('click', async () => {
+  const refocus = keepFocus(btnPause);
   player.pause();
   btnPause.disabled = true;
   setBusy(btnPause, true);
@@ -367,6 +399,7 @@ btnPause.addEventListener('click', async () => {
     handleAdminError(err);
   } finally {
     setBusy(btnPause, false);
+    refocus();
   }
 });
 

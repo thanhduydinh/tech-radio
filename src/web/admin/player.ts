@@ -396,6 +396,22 @@ export class RadioPlayer {
     else this.scheduleVoice(this.musicPlaying ? this.voiceDelayMs : MUSIC_START_TIMEOUT_MS);
   }
 
+  canSeek(): boolean {
+    return this.phase === 'song' && this.musicPlaying && this.ytReady;
+  }
+
+  // Tua khi đang tạm dừng thì vẫn dừng, bấm phát mới chạy tiếp từ chỗ mới
+  seek(sec: number): number | null {
+    if (!this.canSeek() || !this.currentSong) return null;
+    const durationSec: number = this.yt.getDuration();
+    if (!(durationSec > 1)) return null;
+    const positionSec = Math.max(0, Math.min(durationSec - 1, sec));
+    this.yt.seekTo(positionSec, true);
+    this.reported = { at: Date.now(), positionSec };
+    this.onProgress?.({ songId: this.currentSong.id, phase: 'song', positionSec, durationSec });
+    return positionSec;
+  }
+
   stop(): void {
     this.resetRun();
     this.stopVideo();

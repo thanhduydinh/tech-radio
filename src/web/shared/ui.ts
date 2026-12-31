@@ -87,7 +87,7 @@ export function renderNow(el: HTMLElement, state: StateDTO): void {
     el.innerHTML = `
       <div class="idle">
         <h2>Chưa phát bài nào</h2>
-        <div class="by">Gửi một link YouTube kèm lời nhắn cho cả team.</div>
+        <div class="by">Thêm một link YouTube kèm lời nhắn cho cả team.</div>
       </div>
     `;
     return;
@@ -103,27 +103,21 @@ export function renderNow(el: HTMLElement, state: StateDTO): void {
     return;
   }
 
-  const quoteHtml = message
-    ? `<div class="quote"><p title="${esc(message)}">“${esc(message)}”</p>${song.voiceName ? `<small>Giọng ${esc(song.voiceName)}</small>` : ''}</div>`
-    : '';
-
   el.innerHTML = `
     <div class="display-head"><span>${modeText(state)}</span></div>
     <div>
       <h2 title="${esc(song.title)}">${titleHtml(song)}</h2>
       <div class="by">${senderLine(song)}</div>
     </div>
-    ${quoteHtml}
   `;
 }
 
-const EQ_BARS = 96;
-const EQ_BARS_NARROW = 40; // khớp phần ẩn bớt cột trong styles.css
-const narrowScreen = window.matchMedia('(max-width: 860px)');
+const EQ_BARS = 60; // màn hẹp ẩn bớt cột trong styles.css
 
 // Nhịp mô phỏng: iframe YouTube không cho đọc âm thanh. Chỉ dựng cột 1 lần để cột không giật mỗi khi có dữ liệu mới
-function ensureEq(el: HTMLElement, count: number): void {
-  if (el.querySelector('.eq')) return;
+function ensureEq(el: HTMLElement, count: number): HTMLElement {
+  const existing = el.querySelector<HTMLElement>('.eq');
+  if (existing) return existing;
   const eq = document.createElement('div');
   eq.className = 'eq';
   eq.setAttribute('aria-hidden', 'true');
@@ -136,6 +130,19 @@ function ensureEq(el: HTMLElement, count: number): void {
     eq.appendChild(bar);
   }
   el.prepend(eq);
+  return eq;
+}
+
+// Dải sóng trên đài: thêm một lớp cột cam y hệt chồng lên, lộ dần từ trái sang theo nhạc
+function ensureDialEq(el: HTMLElement): HTMLElement {
+  const eq = ensureEq(el, EQ_BARS);
+  if (!eq.querySelector('.eq-fill')) {
+    const fill = document.createElement('div');
+    fill.className = 'eq-fill';
+    fill.append(...[...eq.children].map((bar) => bar.cloneNode()));
+    eq.appendChild(fill);
+  }
+  return eq;
 }
 
 function modeText(state: StateDTO): string {
@@ -160,9 +167,9 @@ function drawWave(el: HTMLElement, song: SongDTO | null): void {
   const seed = song?.youtubeId ?? '';
   if (!seed || el.dataset.wave === seed) return;
   el.dataset.wave = seed;
-  const bars = el.querySelectorAll<HTMLElement>('.eq i');
-  waveHeights(seed, bars.length).forEach((height, k) => {
-    bars[k].style.height = `${height}%`;
+  const heights = waveHeights(seed, EQ_BARS);
+  el.querySelectorAll<HTMLElement>('.eq i').forEach((bar, k) => {
+    bar.style.height = `${heights[k % EQ_BARS]}%`;
   });
 }
 
@@ -192,7 +199,7 @@ export function renderLoading(nowEl: HTMLElement, dialEl: HTMLElement, rowsEl: H
     <div class="display-head"><span>Đang tải…</span></div>
     <div class="skel-title"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
   `;
-  ensureEq(dialEl, EQ_BARS);
+  ensureDialEq(dialEl);
   dialEl.classList.add('loading');
   ensureDialInfo(dialEl).innerHTML = '<span class="dial-note">Đang tải…</span>';
   rowsEl.innerHTML = SKELETON_ROW.repeat(3);
@@ -211,49 +218,189 @@ export function renderLoadError(nowEl: HTMLElement, dialEl: HTMLElement, rowsEl:
   rowsEl.innerHTML = '<tr class="empty"><td colspan="5">Chưa tải được danh sách.</td></tr>';
 }
 
-// Cột sóng kiêm thanh thời gian, bên dưới là trạng thái, bài kế tiếp và thời gian còn lại
+export function renderNext(el: HTMLElement, state: StateDTO): void {
+  const next = state.queue[0];
+  el.innerHTML = next ? `<span>Kế tiếp</span> ${titleHtml(next)}` : '';
+  el.title = next?.title ?? '';
+}
+
+// Cột sóng kiêm thanh thời gian, bên dưới là giờ đã phát và thời gian còn lại
 export function renderDial(el: HTMLElement, state: StateDTO): void {
-  ensureEq(el, EQ_BARS);
+  ensureDialEq(el);
   el.classList.remove('loading');
   drawWave(el, state.current);
-  const next = state.queue[0];
   ensureDialInfo(el).innerHTML = `
     <span class="dial-time" data-elapsed></span>
-    <span class="dial-next">${next ? `<span>Kế tiếp</span> ${titleHtml(next)}` : ''}</span>
     <span class="dial-left" data-left></span>
   `;
-
-  const eq = el.querySelector('.eq') as HTMLElement;
-  eq.querySelector('.vocal-mark')?.remove();
-  const { durationSec, vocalStartSec } = state.current ?? {};
-  if (isReading(state) && durationSec && vocalStartSec) {
-    const mark = document.createElement('div');
-    mark.className = 'vocal-mark';
-    mark.style.left = `${(vocalStartSec / durationSec) * 100}%`;
-    eq.appendChild(mark);
-  }
   tickDial(el, state);
 }
 
+// Đang kéo trên sóng thì hiện vị trí theo tay thay vì vị trí nhạc
+const seeking = new WeakMap<HTMLElement, { songId: string; sec: number }>();
+const fills = new WeakMap<HTMLElement, { duration: number; animation: Animation }>();
+const FILL_DRIFT_MS = 300;
+
+// Trình duyệt tự kéo lớp cam chạy đều từ đầu tới cuối bài; ở đây chỉ chỉnh lại khi lệch, tua hoặc dừng
+function syncFill(el: HTMLElement, at: number | null, duration: number, running: boolean): void {
+  let entry = fills.get(el);
+  if (at === null || entry?.duration !== duration) {
+    entry?.animation.cancel();
+    fills.delete(el);
+    entry = undefined;
+  }
+  if (at === null) return;
+  if (!entry) {
+    const fill = el.querySelector('.eq-fill') as HTMLElement;
+    const animation = fill.animate(
+      [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }],
+      { duration: duration * 1000, fill: 'both' },
+    );
+    animation.pause();
+    animation.currentTime = at * 1000;
+    entry = { duration, animation };
+    fills.set(el, entry);
+  }
+  const { animation } = entry;
+  const drift = Math.abs(Number(animation.currentTime ?? 0) - at * 1000);
+  if (drift > (running ? FILL_DRIFT_MS : 0)) animation.currentTime = at * 1000;
+  if (!running) animation.pause();
+  else if (animation.playState === 'paused') animation.play();
+}
+
 function tickDial(el: HTMLElement, state: StateDTO): void {
-  const bars = el.querySelectorAll('.eq i');
   const elapsed = el.querySelector<HTMLElement>('[data-elapsed]');
   const left = el.querySelector<HTMLElement>('[data-left]');
-  const duration = state.current?.durationSec;
-  const position = currentPosition(state.player);
-  const known = Boolean(duration) && position !== null;
-  const at = known ? Math.min(position!, duration!) : 0;
-  const visible = narrowScreen.matches ? EQ_BARS_NARROW : EQ_BARS;
-  const played = known ? Math.ceil((at / duration!) * visible) : 0;
-  const liveFrom = played - (narrowScreen.matches ? 4 : 8);
+  const duration = state.current?.durationSec ?? 0;
+  const held = seeking.get(el);
+  const dragged = held && held.songId === state.current?.id ? held.sec : null;
+  const position = dragged ?? currentPosition(state.player);
+  const at = duration > 0 && position !== null ? Math.min(position, duration) : null;
 
-  el.classList.toggle('timed', known);
-  bars.forEach((bar, k) => {
-    bar.classList.toggle('rest', state.current !== null && k >= played);
-    bar.classList.toggle('live', k < played && k >= liveFrom);
+  syncFill(el, at, duration, dragged === null && state.player.mode === 'PLAYING' && at !== duration);
+  if (elapsed) elapsed.textContent = at === null ? '' : fmtDuration(at);
+  if (left) left.textContent = at === null ? '' : `còn ${fmtDuration(duration - at)}`;
+}
+
+const SEEK_STEP_SEC = 5;
+const SEEK_KEY_WAIT_MS = 400; // giữ phím mũi tên thì gộp thành một lần tua
+
+interface SeekOptions {
+  getState: () => StateDTO | null;
+  canSeek: () => boolean;
+  onSeek: (sec: number) => void;
+}
+
+// Bấm hoặc kéo trên sóng để tua. Trả về hàm cập nhật trạng thái tua được hay không
+export function bindSeek(el: HTMLElement, { getState, canSeek, onSeek }: SeekOptions): () => void {
+  const eq = ensureDialEq(el);
+  eq.removeAttribute('aria-hidden');
+  eq.setAttribute('role', 'slider');
+  eq.setAttribute('aria-label', 'Tua bài');
+  eq.setAttribute('aria-valuemin', '0');
+  eq.tabIndex = 0;
+  const tip = document.createElement('div');
+  tip.className = 'seek-tip';
+  const tipText = document.createElement('span');
+  tip.appendChild(tipText);
+  eq.appendChild(tip);
+
+  let dragging = false;
+  let keyTimer: number | undefined;
+
+  const duration = () => (canSeek() ? (getState()?.current?.durationSec ?? 0) : 0);
+  const secAt = (e: PointerEvent) => {
+    const { left, width } = eq.getBoundingClientRect();
+    return Math.max(0, Math.min(1, (e.clientX - left) / width)) * duration();
+  };
+  const redraw = () => {
+    const state = getState();
+    if (state) tickDial(el, state);
+    sync();
+  };
+  const showTip = (sec: number) => {
+    tip.style.setProperty('--at', `${(sec / duration()) * 100}%`);
+    tipText.textContent = fmtDuration(sec);
+    tip.classList.add('show');
+  };
+  const hideTip = () => tip.classList.remove('show');
+  const hold = (sec: number) => {
+    const song = getState()?.current;
+    if (song) seeking.set(el, { songId: song.id, sec });
+    redraw();
+  };
+  const cancel = () => {
+    dragging = false;
+    window.clearTimeout(keyTimer);
+    keyTimer = undefined;
+    seeking.delete(el);
+    hideTip();
+    redraw();
+  };
+  const commit = () => {
+    const held = seeking.get(el);
+    // Đổi bài giữa lúc đang kéo thì bỏ
+    if (held && duration() > 0 && held.songId === getState()?.current?.id) onSeek(held.sec);
+    cancel();
+  };
+
+  function sync(): void {
+    const total = duration();
+    const state = getState();
+    const at = seeking.get(el)?.sec ?? (state ? currentPosition(state.player) : null) ?? 0;
+    eq.classList.toggle('seekable', total > 0);
+    eq.setAttribute('aria-disabled', String(total === 0));
+    eq.setAttribute('aria-valuemax', String(Math.round(total)));
+    eq.setAttribute('aria-valuenow', String(Math.round(Math.min(at, total))));
+    eq.setAttribute('aria-valuetext', total > 0 ? `${fmtDuration(Math.min(at, total))} / ${fmtDuration(total)}` : 'Chưa tua được');
+    if (total === 0) hideTip();
+  }
+
+  eq.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || duration() === 0) return;
+    window.clearTimeout(keyTimer);
+    dragging = true;
+    eq.setPointerCapture(e.pointerId);
+    hold(secAt(e));
+    showTip(secAt(e));
   });
-  if (elapsed) elapsed.textContent = known ? fmtDuration(at) : '';
-  if (left) left.textContent = known ? `còn ${fmtDuration(duration! - at)}` : '';
+  eq.addEventListener('pointermove', (e) => {
+    if (duration() === 0) return;
+    if (dragging) hold(secAt(e));
+    if (dragging || e.pointerType === 'mouse') showTip(secAt(e));
+  });
+  eq.addEventListener('pointerup', () => {
+    if (dragging) commit();
+  });
+  eq.addEventListener('pointercancel', cancel);
+  eq.addEventListener('pointerleave', () => {
+    if (!dragging) hideTip();
+  });
+  eq.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && seeking.has(el)) {
+      cancel();
+      return;
+    }
+    const total = duration();
+    const state = getState();
+    if (total === 0 || !state || dragging) return;
+    const at = seeking.get(el)?.sec ?? currentPosition(state.player) ?? 0;
+    const target = {
+      ArrowLeft: at - SEEK_STEP_SEC,
+      ArrowRight: at + SEEK_STEP_SEC,
+      Home: 0,
+      End: total,
+    }[e.key];
+    if (target === undefined) return;
+    e.preventDefault();
+    const sec = Math.max(0, Math.min(total, target));
+    hold(sec);
+    showTip(sec);
+    window.clearTimeout(keyTimer);
+    keyTimer = window.setTimeout(commit, SEEK_KEY_WAIT_MS);
+  });
+  sync();
+  return sync;
 }
 
 // Gọi mỗi giây: chỉ đổi chữ và class, không dựng lại DOM
@@ -319,7 +466,7 @@ export function renderArt(el: HTMLElement, song: SongDTO | null): void {
 }
 
 // Thanh thu gọn ghim trên cùng khi đã cuộn qua radio. Trình phát YouTube không bị di chuyển nên nhạc không ngắt
-export function bindMini(): (state: StateDTO) => void {
+export function bindMini(isUnlocked: () => boolean = () => true): (state: StateDTO) => void {
   const mini = document.getElementById('mini') as HTMLElement;
   const tabs = document.querySelector('.tabs') as HTMLElement;
   const radioTop = document.querySelector('.radio-top') as HTMLElement;
@@ -355,7 +502,7 @@ export function bindMini(): (state: StateDTO) => void {
       ? `<b>${titleHtml(song)}</b><span>${modeText(state)} · ${esc(song.requesterName)} gửi</span>`
       : '<b>Chưa phát bài nào</b>';
     if (playBtn) {
-      const playing = state.player.mode === 'PLAYING';
+      const playing = isUnlocked() && state.player.mode === 'PLAYING';
       playBtn.textContent = playing ? 'Tạm dừng' : 'Phát';
       playBtn.dataset.proxy = playing ? 'btnPause' : 'btnStart';
     }
@@ -379,7 +526,7 @@ export function renderRows(
   tbody.classList.toggle('enter', Boolean(opts.enter));
   if (songs.length === 0) {
     const msg =
-      opts.tab === 'queue' ? 'Hàng chờ đang trống. Bấm Gửi bài để thêm.' : 'Hôm nay chưa phát bài nào.';
+      opts.tab === 'queue' ? 'Hàng chờ đang trống. Bấm Thêm bài để mở đầu.' : 'Hôm nay chưa phát bài nào.';
     tbody.innerHTML = `<tr class="empty"><td colspan="5">${msg}</td></tr>`;
     return;
   }
@@ -756,7 +903,7 @@ export function bindAddSongModal(opts: {
 
     const { voiceId, readStyle } = reading.value();
     submitBtn.disabled = true;
-    setBusy(submitBtn, true, podcastText ? 'Đang tạo giọng đọc…' : 'Đang gửi…');
+    setBusy(submitBtn, true, podcastText ? 'Đang tạo giọng đọc…' : 'Đang thêm…');
     try {
       const song = await addSong({
         url,
@@ -769,7 +916,7 @@ export function bindAddSongModal(opts: {
       countEl.textContent = '0/300';
       ytPreviewEl.innerHTML = '';
       close();
-      toast(voiceNotice(song, voiceId) ?? 'Đã gửi vào hàng chờ', 'ok');
+      toast(voiceNotice(song, voiceId) ?? 'Đã thêm vào hàng chờ', 'ok');
       opts.onAdded();
     } catch (err) {
       formErrorEl.textContent = err instanceof Error ? err.message : 'Không thể thêm bài.';
