@@ -1,6 +1,6 @@
 :root {
   /* Ba màu: đen, trắng, cam. Còn lại chỉ là xám trung tính */
-  --ground: #2a2a2a;
+  --ground: #04100f;
   --shell: #fff;
   --grille: #e8e8e8;
   --ink: #111;
@@ -30,6 +30,24 @@ body {
   background: var(--ground);
   color: var(--ink);
 }
+/* Quầng xanh sau chiếc radio. Nằm ở đầu trang và trôi lên theo khi cuộn (không cố định),
+   để chữ trong danh sách luôn nằm trên nền tối */
+.glow { position: absolute; inset: 0 0 auto; z-index: -1; height: 100vh; min-height: 640px; overflow: hidden; pointer-events: none; -webkit-mask: linear-gradient(#000 55%, transparent); mask: linear-gradient(#000 55%, transparent); }
+.glow::before {
+  content: "";
+  position: absolute;
+  inset: -80px -10%;
+  background:
+    radial-gradient(30% 230px at 12% 190px, rgba(96, 226, 160, .55), transparent),
+    radial-gradient(52% 380px at 22% 270px, rgba(10, 148, 122, .9), transparent),
+    radial-gradient(42% 320px at 84% 430px, rgba(8, 112, 124, .75), transparent);
+}
+/* Hạt nhiễu mịn để dải chuyển màu không bị vằn */
+.glow::after { content: ""; position: absolute; inset: 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.1'/%3E%3C/svg%3E"); }
+@media (prefers-reduced-motion: no-preference) {
+  .glow::before { animation: glow-drift 18s ease-in-out infinite alternate; }
+}
+@keyframes glow-drift { to { transform: translate(6%, 34px) scale(1.06); } }
 button, input, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button:disabled { opacity: .45; cursor: not-allowed; }
@@ -199,7 +217,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 /* Danh sách */
 /* Luôn cao đủ một màn hình để danh sách ngắn vẫn cuộn tới lúc radio thu nhỏ */
 /* Danh sách nằm thẳng trên nền tối ⇒ đổi chữ, đường kẻ, nút sang sáng */
-.list { --ink: #fff; --muted: #b5b5b5; --grille: #444; --danger: #ff9a90; color: var(--ink); margin-top: 32px; min-height: calc(100vh - var(--mini-h)); }
+.list { --ink: #fff; --muted: #c4c4c4; --grille: #444; --danger: #ffaba3; color: var(--ink); margin-top: 32px; min-height: calc(100vh - var(--mini-h)); }
 /* Dính dưới thanh thu gọn; đường kẻ chỉ hiện khi đang dính */
 .tabs {
   position: sticky;
@@ -210,8 +228,9 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   gap: 8px 28px;
   align-items: baseline;
   padding: 8px 0 10px;
-  background: var(--ground);
 }
+/* Khi dính mới cần nền che các dòng trôi bên dưới */
+.tabs.stuck { background: var(--ground); box-shadow: 0 0 0 100vmax var(--ground); clip-path: inset(0 -100vmax -2px); }
 .tabs::after { content: ""; position: absolute; inset: auto 0 -2px; height: 2px; background: var(--ink); opacity: 0; transition: opacity .2s ease; }
 .tabs.stuck::after { opacity: 1; }
 .tabs button { min-height: 44px; padding: 0; border: 0; background: none; color: var(--muted); text-decoration: underline; text-underline-offset: 4px; }
