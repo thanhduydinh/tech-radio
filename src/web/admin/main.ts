@@ -21,8 +21,11 @@ import {
   closeDialog,
   openDialog,
   renderDial,
+  renderLoadError,
+  renderLoading,
   renderNow,
   renderRows,
+  setBusy,
   tickClock,
   toast,
   voiceNotice,
@@ -179,6 +182,7 @@ function renderList(state: StateDTO, enter = false): void {
 
 function applyState(state: StateDTO, skipPlayerSync = false): void {
   const prevMode = lastMode;
+  const isFirst = currentState === null;
   currentState = state;
   lastMode = state.player.mode;
 
@@ -205,7 +209,7 @@ function applyState(state: StateDTO, skipPlayerSync = false): void {
   renderNow(nowEl, state);
   renderDial(dialEl, state);
   renderMini(state);
-  renderList(state);
+  renderList(state, isFirst);
   updatePlayerStatus(state);
 
   btnPause.disabled = state.player.mode !== 'PLAYING';
@@ -222,7 +226,8 @@ async function refresh(force = false): Promise<void> {
     }
     applyState(state);
   } catch {
-    // ignore transient polling errors
+    // Đang chạy mà lỡ một lần hỏi thì bỏ qua, chỉ báo khi chưa tải được lần nào
+    if (!currentState) renderLoadError(nowEl, dialEl, rowsEl);
   }
 }
 
@@ -262,13 +267,14 @@ async function enterAdminApp(): Promise<void> {
   loginView.style.display = 'none';
   adminApp.style.display = '';
   startPolling();
+  if (!currentState) renderLoading(nowEl, dialEl, rowsEl);
 
-  try {
-    voices = await getVoices();
-  } catch {
-    voices = [];
-  }
-  await refresh(true);
+  const loadVoices = getVoices()
+    .catch(() => [])
+    .then((list) => {
+      voices = list;
+    });
+  await Promise.all([loadVoices, refresh(true)]);
 }
 
 async function submitLogin(): Promise<void> {
@@ -279,6 +285,7 @@ async function submitLogin(): Promise<void> {
     return;
   }
   loginBtn.disabled = true;
+  setBusy(loginBtn, true, 'Đang đăng nhập…');
   try {
     const { token } = await adminLogin(password);
     localStorage.setItem(TOKEN_KEY, token);
@@ -288,6 +295,7 @@ async function submitLogin(): Promise<void> {
     loginError.textContent = err instanceof Error ? err.message : 'Đăng nhập thất bại';
   } finally {
     loginBtn.disabled = false;
+    setBusy(loginBtn, false);
   }
 }
 
@@ -305,6 +313,7 @@ btnStart.addEventListener('click', async () => {
   unlocked = true;
   player.unlock();
   btnStart.disabled = true;
+  setBusy(btnStart, true);
   try {
     const prevMode = lastMode;
     const state = await playerStart();
@@ -322,17 +331,22 @@ btnStart.addEventListener('click', async () => {
     handleAdminError(err);
   } finally {
     btnStart.disabled = false;
+    setBusy(btnStart, false);
   }
 });
 
 btnPause.addEventListener('click', async () => {
   player.pause();
   btnPause.disabled = true;
+  setBusy(btnPause, true);
   try {
     const state = await playerPause();
     applyState(state, true);
   } catch (err) {
+    btnPause.disabled = false;
     handleAdminError(err);
+  } finally {
+    setBusy(btnPause, false);
   }
 });
 
@@ -340,6 +354,7 @@ btnSkip.addEventListener('click', async () => {
   const current = currentState?.current;
   if (!current) return;
   btnSkip.disabled = true;
+  setBusy(btnSkip, true);
   try {
     const state = await playerNext({ currentSongId: current.id, result: 'SKIPPED' });
     if (unlocked && state.player.mode === 'PLAYING' && state.current) {
@@ -349,7 +364,10 @@ btnSkip.addEventListener('click', async () => {
     }
     applyState(state, true);
   } catch (err) {
+    btnSkip.disabled = false;
     handleAdminError(err);
+  } finally {
+    setBusy(btnSkip, false);
   }
 });
 
@@ -478,6 +496,7 @@ saveEditBtn.addEventListener('click', async () => {
   const previous = currentState?.queue.find((song) => song.id === editingSongId);
 
   saveEditBtn.disabled = true;
+  setBusy(saveEditBtn, true, podcastText ? 'Đang tạo giọng đọc…' : 'Đang lưu…');
   try {
     const song = await updateSong(editingSongId, {
       requesterName,
@@ -497,6 +516,7 @@ saveEditBtn.addEventListener('click', async () => {
     }
   } finally {
     saveEditBtn.disabled = false;
+    setBusy(saveEditBtn, false);
   }
 });
 
@@ -515,6 +535,7 @@ rowsEl.addEventListener('click', async (e) => {
 
   if (act === 'replay') {
     btn.disabled = true;
+    setBusy(btn, true);
     try {
       applyState(await replaySong(id));
       toast('Đã thêm lại vào hàng chờ', 'ok');
@@ -522,6 +543,7 @@ rowsEl.addEventListener('click', async (e) => {
       handleAdminError(err);
     } finally {
       btn.disabled = false;
+      setBusy(btn, false);
     }
     return;
   }
@@ -529,6 +551,7 @@ rowsEl.addEventListener('click', async (e) => {
   if (act === 'delete') {
     if (!confirm('Xoá bài này khỏi hàng chờ?')) return;
     btn.disabled = true;
+    setBusy(btn, true);
     try {
       await deleteSong(id);
       await refresh(true);
@@ -537,6 +560,7 @@ rowsEl.addEventListener('click', async (e) => {
       handleAdminError(err);
     } finally {
       btn.disabled = false;
+      setBusy(btn, false);
     }
   }
 });

@@ -47,6 +47,19 @@ export function toast(msg: string, kind: 'ok' | 'err' = 'ok'): void {
   }, 3000);
 }
 
+// Vòng quay trên nút đang chờ. Không đụng `disabled`: trang máy loa đặt lại theo trạng thái phát
+export function setBusy(btn: HTMLButtonElement, busy: boolean, label?: string): void {
+  btn.classList.toggle('spin', busy);
+  btn.setAttribute('aria-busy', String(busy));
+  if (busy && label) {
+    btn.dataset.label ??= btn.textContent ?? '';
+    btn.textContent = label;
+  } else if (!busy && btn.dataset.label !== undefined) {
+    btn.textContent = btn.dataset.label;
+    delete btn.dataset.label;
+  }
+}
+
 function titleHtml(song: SongDTO): string {
   return esc(cleanTitle(song.title));
 }
@@ -71,6 +84,7 @@ function elapsedSec(state: StateDTO): number {
 const LONG_MESSAGE = 120; // dài hơn thì dùng chữ nhỏ để vừa khung cố định
 
 export function renderNow(el: HTMLElement, state: StateDTO): void {
+  el.removeAttribute('aria-busy');
   const song = state.current;
   const playing = song !== null && state.player.mode === 'PLAYING';
   document.body.classList.toggle('on-air', playing);
@@ -122,6 +136,7 @@ function ensureEq(el: HTMLElement, count: number): void {
   eq.setAttribute('aria-hidden', 'true');
   for (let k = 0; k < count; k++) {
     const bar = document.createElement('i');
+    bar.style.setProperty('--k', String(k));
     bar.style.height = `${45 + ((k * 29) % 55)}%`;
     bar.style.animationDuration = `${(0.42 + ((k * 37) % 11) / 18).toFixed(2)}s`;
     bar.style.animationDelay = `-${(((k * 53) % 17) / 10).toFixed(1)}s`;
@@ -135,15 +150,56 @@ function modeText(state: StateDTO): string {
   return state.player.mode === 'PLAYING' ? 'Đang phát' : 'Tạm dừng';
 }
 
-// Cột sóng kiêm thanh thời gian, bên dưới là trạng thái, bài kế tiếp và thời gian còn lại
-export function renderDial(el: HTMLElement, state: StateDTO): void {
-  ensureEq(el, EQ_BARS);
+function ensureDialInfo(el: HTMLElement): HTMLElement {
   let info = el.querySelector<HTMLElement>('.dial-info');
   if (!info) {
     info = document.createElement('div');
     info.className = 'dial-info';
     el.appendChild(info);
   }
+  return info;
+}
+
+const SKELETON_ROW = `
+  <tr class="skel-row" aria-hidden="true">
+    <td class="col-num"><div class="skel"></div></td>
+    <td class="col-song"><div class="song"><div class="thumb skel"></div><div><div class="skel"></div><div class="skel short"></div></div></div></td>
+    <td class="col-msg"><div class="skel"></div></td>
+    <td class="col-by"><div class="skel"></div></td>
+  </tr>
+`;
+
+// Khung chờ cho lần tải đầu tiên, cùng kích thước với nội dung thật để trang không nhảy
+export function renderLoading(nowEl: HTMLElement, dialEl: HTMLElement, rowsEl: HTMLElement): void {
+  nowEl.setAttribute('aria-busy', 'true');
+  nowEl.innerHTML = `
+    <div class="display-head"><span>Đang tải…</span></div>
+    <div class="skel-title"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
+  `;
+  ensureEq(dialEl, EQ_BARS);
+  dialEl.classList.add('loading');
+  ensureDialInfo(dialEl).innerHTML = '<span class="dial-mode">Đang tải…</span>';
+  rowsEl.innerHTML = SKELETON_ROW.repeat(3);
+}
+
+export function renderLoadError(nowEl: HTMLElement, dialEl: HTMLElement, rowsEl: HTMLElement): void {
+  nowEl.removeAttribute('aria-busy');
+  nowEl.innerHTML = `
+    <div class="idle">
+      <h2>Chưa kết nối được máy chủ</h2>
+      <div class="by">Trang sẽ tự thử lại sau ít giây.</div>
+    </div>
+  `;
+  dialEl.classList.remove('loading');
+  ensureDialInfo(dialEl).innerHTML = '<span class="dial-mode">Mất kết nối</span>';
+  rowsEl.innerHTML = '<tr class="empty"><td colspan="5">Chưa tải được danh sách.</td></tr>';
+}
+
+// Cột sóng kiêm thanh thời gian, bên dưới là trạng thái, bài kế tiếp và thời gian còn lại
+export function renderDial(el: HTMLElement, state: StateDTO): void {
+  ensureEq(el, EQ_BARS);
+  el.classList.remove('loading');
+  const info = ensureDialInfo(el);
   const next = state.queue[0];
   info.innerHTML = `
     <span class="dial-mode">${modeText(state)}</span>
@@ -192,6 +248,7 @@ function setArt(el: HTMLElement, song: SongDTO | null): void {
   const videoId = song?.youtubeId ?? '';
   if ((el.dataset.video ?? '') === videoId) return;
   el.dataset.video = videoId;
+  el.classList.toggle('art-loading', videoId !== '' && !el.querySelector('.art-layer'));
   if (!videoId) {
     el.replaceChildren();
     return;
@@ -201,6 +258,7 @@ function setArt(el: HTMLElement, song: SongDTO | null): void {
   const image = new Image();
   image.onload = () => {
     if (el.dataset.video !== videoId) return; // đã sang bài khác trong lúc tải
+    el.classList.remove('art-loading');
     const layer = document.createElement('div');
     layer.className = 'art-layer';
     layer.style.backgroundImage = `url("${url}")`;
@@ -212,7 +270,9 @@ function setArt(el: HTMLElement, song: SongDTO | null): void {
     else layer.animate({ opacity: [0, 1] }, ART_FADE_MS).onfinish = removeOld;
   };
   image.onerror = () => {
-    if (el.dataset.video === videoId) el.replaceChildren();
+    if (el.dataset.video !== videoId) return;
+    el.classList.remove('art-loading');
+    el.replaceChildren();
   };
   image.src = url;
 }
@@ -394,6 +454,7 @@ export function bindReadingOptions(
     if (audioUrl.startsWith('blob:')) URL.revokeObjectURL(audioUrl);
     audioUrl = '';
     playButtons().forEach((btn) => {
+      setBusy(btn, false);
       btn.textContent = '▶';
     });
   };
@@ -403,7 +464,8 @@ export function bindReadingOptions(
     stopPreview();
     if (wasPlaying) return;
     playingId = voice.id;
-    btn.textContent = '…';
+    btn.textContent = '';
+    setBusy(btn, true);
     try {
       const url = await previewTts(textInput.value.trim() || DEFAULT_PREVIEW_TEXT, voice);
       if (playingId !== voice.id) {
@@ -413,8 +475,10 @@ export function bindReadingOptions(
       audioUrl = url;
       audio = new Audio(url);
       audio.onended = stopPreview;
-      btn.textContent = '■';
       await audio.play();
+      if (playingId !== voice.id) return;
+      setBusy(btn, false);
+      btn.textContent = '■';
     } catch (err) {
       if (playingId !== voice.id) return;
       stopPreview();
@@ -455,6 +519,11 @@ export function bindReadingOptions(
   };
 
   const syncOpen = () => {
+    // Form mở trước khi danh sách giọng tải xong thì dựng bù ở đây
+    if (!voicesEl.childElementCount && getVoices().length > 0) {
+      voiceId ||= getVoices()[0].id;
+      renderVoices();
+    }
     const open = textInput.value.trim() !== '' && getVoices().length > 0;
     root.classList.toggle('open', open);
     root.inert = !open;
@@ -609,6 +678,14 @@ export function bindAddSongModal(opts: {
       return;
     }
     const seq = ++previewSeq;
+    if (!ytPreviewEl.querySelector('.thumb.skel')) {
+      ytPreviewEl.innerHTML = `
+        <div class="preview-yt">
+          <div class="thumb skel"></div>
+          <div><div class="skel"></div><div class="voice">Đang tìm bài…</div></div>
+        </div>
+      `;
+    }
     previewTimer = window.setTimeout(async () => {
       try {
         const info = await previewYoutube(raw);
@@ -643,8 +720,7 @@ export function bindAddSongModal(opts: {
 
     const { voiceId, readStyle } = reading.value();
     submitBtn.disabled = true;
-    const submitLabel = submitBtn.textContent;
-    submitBtn.textContent = podcastText ? 'Đang tạo giọng đọc…' : 'Đang gửi…';
+    setBusy(submitBtn, true, podcastText ? 'Đang tạo giọng đọc…' : 'Đang gửi…');
     try {
       const song = await addSong({
         url,
@@ -663,7 +739,7 @@ export function bindAddSongModal(opts: {
       formErrorEl.textContent = err instanceof Error ? err.message : 'Không thể thêm bài.';
     } finally {
       submitBtn.disabled = false;
-      submitBtn.textContent = submitLabel;
+      setBusy(submitBtn, false);
     }
   };
 

@@ -7,6 +7,8 @@ import {
   prefersReducedMotion,
   renderArt,
   renderDial,
+  renderLoadError,
+  renderLoading,
   renderNow,
   renderRows,
   tickClock,
@@ -110,6 +112,7 @@ async function refresh(force = false): Promise<void> {
       applyState(nextState);
     }
   } catch (err) {
+    if (!currentState) renderLoadError(nowEl, dialEl, rowsEl);
     if (!hasNetworkError) {
       hasNetworkError = true;
       const msg = err instanceof Error ? err.message : 'Mất kết nối máy chủ';
@@ -157,4 +160,5 @@ void getVoices()
     // Voices list stays empty; modal still works for songs without podcast text
   });
 
+renderLoading(nowEl, dialEl, rowsEl);
 void refresh(true);
