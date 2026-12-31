@@ -353,8 +353,9 @@ legend { padding: 0; }
 .toast.err { background: var(--danger); color: #fff; }
 
 /* Cuộn xuống thì khung radio lùi nhẹ ra sau. Trang máy loa không áp dụng để không ảnh hưởng video */
+/* view(block 0px): không tính scroll-padding của trang, nếu không chưa cuộn đã bị mờ */
 @supports (animation-timeline: view()) {
-  body:not(.is-admin) .radio { animation: recede linear both; animation-timeline: view(); animation-range: exit; }
+  body:not(.is-admin) .radio { animation: recede linear both; animation-timeline: view(block 0px); animation-range: exit; }
   @keyframes recede { to { opacity: .55; transform: scale(.985); } }
 }
 
