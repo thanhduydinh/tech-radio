@@ -1,5 +1,5 @@
 :root {
-  --ground: #c9cec7;
+  --ground: #eadfcb;
   --shell: #eff1ed;
   --grille: #dfe2dc;
   --ink: #1b1d1c;
@@ -45,7 +45,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   display: grid;
   gap: 20px;
 }
-.screen { background: var(--screen); color: var(--screen-text); border-radius: 20px; padding: 18px; display: grid; gap: 20px; }
+.screen { background: var(--screen); color: var(--screen-text); border-radius: 20px; padding: 18px; }
 /* Ảnh 16:9 quyết định chiều cao, ô chữ luôn cao bằng ảnh ⇒ đổi bài khung không nhảy */
 .radio-top { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 24px; }
 
@@ -69,11 +69,13 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .player-status:empty { display: none; }
 .name { margin: 0; font-size: 44px; line-height: 1; font-weight: 700; letter-spacing: -.045em; }
 
-/* Màn hình */
+/* Màn hình: chữ ở trên, sóng ở dưới, tổng luôn cao bằng ảnh */
+.side { height: 0; min-height: 100%; min-width: 0; display: flex; flex-direction: column; gap: 12px; padding: 4px 10px 4px 0; }
+/* Đang đọc lời nhắn thì chưa tua được ⇒ nhường cả ô cho lời nhắn */
+.side:has(.quote.read) .dial { display: none; }
 .display {
-  padding: 6px 10px 6px 0;
-  height: 0;
-  min-height: 100%;
+  flex: 1;
+  min-height: 0;
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -98,19 +100,18 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .by { margin-top: 8px; font-size: 18px; color: var(--screen-muted); }
 .by b { font-weight: 600; color: var(--screen-text); }
 .by .line { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.quote { font-size: 18px; }
 /* Lời nhắn dài thì cắt bằng "…", rê chuột vào để xem đủ */
 .quote p, .col-msg p { margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .quote.read { font-size: 23px; line-height: 1.42; }
 .quote.read p { -webkit-line-clamp: 4; }
-.quote.read.long { font-size: 17px; }
+.quote.read.long { font-size: 17px; line-height: 1.38; }
 .quote.read.long p { -webkit-line-clamp: 6; }
 .quote.read + .by { margin: 0; }
-.quote small { font-size: 14px; color: var(--screen-muted); white-space: nowrap; }
 
 /* Sóng đối xứng, kiêm thanh thời gian: lớp nâu là cả bài, lớp cam (.eq-fill) chồng lên và lộ dần theo nhạc */
-.dial { min-width: 0; min-height: 96px; }
-.eq { position: relative; display: flex; align-items: center; gap: 3px; height: 64px; }
+.dial { flex: none; min-height: 88px; animation: appear .4s ease; }
+@keyframes appear { from { opacity: 0; } }
+.eq { position: relative; display: flex; align-items: center; gap: 3px; height: 56px; }
 .eq-fill { position: absolute; inset: 0; display: none; align-items: center; gap: inherit; pointer-events: none; }
 .has-song .eq-fill { display: flex; }
 .eq i { flex: 1; min-width: 0; border-radius: 3px; background: var(--orange); transform: scaleY(.06); transition: height .4s var(--ease); }
@@ -139,14 +140,10 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 }
 @keyframes pulse { from { transform: scaleY(.72); } to { transform: scaleY(1); } }
 @keyframes beat { 0% { transform: scaleY(.2); } 30% { transform: scaleY(.7); } 55% { transform: scaleY(.35); } 100% { transform: scaleY(1); } }
-/* Vạch báo lúc bắt đầu hát */
-.vocal-mark { position: absolute; top: -6px; bottom: 0; width: 2px; background: var(--screen-text); }
-.dial-info { display: flex; gap: 28px; margin-top: 8px; white-space: nowrap; }
+.dial-info { display: flex; justify-content: space-between; margin-top: 8px; white-space: nowrap; }
 .dial-note, .dial-time { color: var(--orange-text); }
 .dial-time { font-family: var(--mono); }
 .dial-time:empty { display: none; }
-.dial-next { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.dial-next span { color: var(--screen-muted); }
 .dial-left { font-family: var(--mono); color: var(--screen-muted); }
 
 /* Điều khiển máy loa */
@@ -170,6 +167,8 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .btn.round.spin::before { margin: 0; }
 .btn.sm { min-height: 36px; padding: 4px 12px; font-size: 14px; }
 .btn.danger { color: var(--danger); border-color: var(--danger); }
+.next { flex: 1; min-width: 0; margin-left: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.next span { color: var(--muted); }
 .vol { display: inline-flex; align-items: center; gap: 10px; margin-left: 12px; }
 .vol.first { margin-left: auto; }
 .vol input { accent-color: var(--ink); }
@@ -298,7 +297,7 @@ legend { padding: 0; }
 .skel-title .skel { width: 80%; height: 30px; }
 .skel-title .skel:nth-child(2) { width: 55%; }
 .skel-title .skel:last-child { width: 40%; height: 16px; }
-.skel-row { --skel: #b9bfb7; --skel-shine: #d6dad4; }
+.skel-row { --skel: #d8ccb6; --skel-shine: #f1e8d8; }
 .skel-row .song > div:last-child { flex: 1; display: grid; gap: 10px; }
 .skel-row .skel.short { width: 45%; }
 .skel-row .col-msg .skel { width: 60%; }
@@ -372,7 +371,7 @@ body:not(.is-admin) .mini { view-transition-name: mini; }
 /* Bề ngang vừa: ảnh sẽ quá thấp nếu để hai cột ⇒ xếp dọc, ô chữ cao cố định */
 @media (max-width: 1040px) {
   .radio-top { grid-template-columns: minmax(0, 1fr); gap: 16px; }
-  .display { height: 228px; min-height: 0; padding: 0 4px; }
+  .side { height: 244px; min-height: 0; padding: 0 4px; }
 }
 
 @media (max-width: 860px) {
@@ -382,7 +381,8 @@ body:not(.is-admin) .mini { view-transition-name: mini; }
   .btn.add { min-height: 44px; padding: 6px 18px; font-size: 16px; }
   .player-status { order: 1; flex-basis: 100%; margin: 0; }
   .player-status:not(:empty) + .add { margin-left: auto; }
-  .screen { padding: 12px; gap: 16px; border-radius: 16px; }
+  .screen { padding: 12px; border-radius: 16px; }
+  .next { display: none; }
   .eq { height: 48px; gap: 2px; }
   .dial i:nth-child(n + 41) { display: none; }
   :root { --mini-h: 54px; }
@@ -394,9 +394,7 @@ body:not(.is-admin) .mini { view-transition-name: mini; }
   .quote.read { font-size: 19px; }
   .quote.read.long { font-size: 16px; }
   .quote.read.long p { -webkit-line-clamp: 5; }
-  .dial { min-height: 80px; padding: 0 4px; }
-  .dial-info { gap: 8px; justify-content: space-between; }
-  .dial-next { display: none; }
+  .dial { min-height: 80px; }
   .vol, .vol.first { margin-left: 0; }
 
   .list { margin-top: 28px; }

@@ -26,6 +26,7 @@ import {
   renderArt,
   renderDial,
   renderLoadError,
+  renderNext,
   renderLoading,
   renderNow,
   renderRows,
@@ -46,6 +47,7 @@ const loginBtn = document.getElementById('loginBtn') as HTMLButtonElement;
 
 const nowEl = document.getElementById('now') as HTMLElement;
 const dialEl = document.getElementById('dial') as HTMLElement;
+const nextEl = document.getElementById('next') as HTMLElement;
 const btnStart = document.getElementById('btnStart') as HTMLButtonElement;
 const btnPause = document.getElementById('btnPause') as HTMLButtonElement;
 const btnSkip = document.getElementById('btnSkip') as HTMLButtonElement;
@@ -248,6 +250,7 @@ function applyState(state: StateDTO, skipPlayerSync = false): void {
 
   renderNow(nowEl, state);
   renderDial(dialEl, state);
+  renderNext(nextEl, state);
   renderMini(state);
   preloadArt(state.queue[0]);
   renderList(state, isFirst);

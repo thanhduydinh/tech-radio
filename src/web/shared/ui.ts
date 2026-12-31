@@ -103,21 +103,16 @@ export function renderNow(el: HTMLElement, state: StateDTO): void {
     return;
   }
 
-  const quoteHtml = message
-    ? `<div class="quote"><p title="${esc(message)}">“${esc(message)}”</p>${song.voiceName ? `<small>Giọng ${esc(song.voiceName)}</small>` : ''}</div>`
-    : '';
-
   el.innerHTML = `
     <div class="display-head"><span>${modeText(state)}</span></div>
     <div>
       <h2 title="${esc(song.title)}">${titleHtml(song)}</h2>
       <div class="by">${senderLine(song)}</div>
     </div>
-    ${quoteHtml}
   `;
 }
 
-const EQ_BARS = 96; // màn hẹp ẩn bớt cột trong styles.css
+const EQ_BARS = 60; // màn hẹp ẩn bớt cột trong styles.css
 
 // Nhịp mô phỏng: iframe YouTube không cho đọc âm thanh. Chỉ dựng cột 1 lần để cột không giật mỗi khi có dữ liệu mới
 function ensureEq(el: HTMLElement, count: number): HTMLElement {
@@ -223,26 +218,21 @@ export function renderLoadError(nowEl: HTMLElement, dialEl: HTMLElement, rowsEl:
   rowsEl.innerHTML = '<tr class="empty"><td colspan="5">Chưa tải được danh sách.</td></tr>';
 }
 
-// Cột sóng kiêm thanh thời gian, bên dưới là trạng thái, bài kế tiếp và thời gian còn lại
+export function renderNext(el: HTMLElement, state: StateDTO): void {
+  const next = state.queue[0];
+  el.innerHTML = next ? `<span>Kế tiếp</span> ${titleHtml(next)}` : '';
+  el.title = next?.title ?? '';
+}
+
+// Cột sóng kiêm thanh thời gian, bên dưới là giờ đã phát và thời gian còn lại
 export function renderDial(el: HTMLElement, state: StateDTO): void {
-  const eq = ensureDialEq(el);
+  ensureDialEq(el);
   el.classList.remove('loading');
   drawWave(el, state.current);
-  const next = state.queue[0];
   ensureDialInfo(el).innerHTML = `
     <span class="dial-time" data-elapsed></span>
-    <span class="dial-next">${next ? `<span>Kế tiếp</span> ${titleHtml(next)}` : ''}</span>
     <span class="dial-left" data-left></span>
   `;
-
-  eq.querySelector('.vocal-mark')?.remove();
-  const { durationSec, vocalStartSec } = state.current ?? {};
-  if (isReading(state) && durationSec && vocalStartSec) {
-    const mark = document.createElement('div');
-    mark.className = 'vocal-mark';
-    mark.style.left = `${(vocalStartSec / durationSec) * 100}%`;
-    eq.appendChild(mark);
-  }
   tickDial(el, state);
 }
 
