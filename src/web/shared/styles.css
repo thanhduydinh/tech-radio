@@ -61,6 +61,8 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .speaker.video { background: #000; }
 .speaker.video iframe { display: block; width: 100%; height: 100%; border: 0; }
 
+.radio-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.player-status { color: var(--muted); }
 .name { margin: 0; font-size: 76px; line-height: 1; font-weight: 700; letter-spacing: -.045em; }
 
 /* Màn hình */
@@ -153,8 +155,6 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .btn.danger { color: var(--danger); border-color: var(--danger); }
 .vol { display: inline-flex; align-items: center; gap: 10px; margin-left: 8px; }
 .vol input { accent-color: var(--ink); }
-/* Luôn đứng riêng một dòng, để chữ dài ngắn khác nhau không làm khung cao thấp */
-.player-status { width: 100%; color: var(--muted); }
 
 /* Thanh thu gọn khi cuộn */
 .mini {

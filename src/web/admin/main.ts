@@ -82,32 +82,15 @@ const editReading = bindReadingOptions(
   () => voices,
 );
 
-function updatePlayerStatus(state: StateDTO | null): void {
-  if (!state) {
-    playerStatusEl.textContent = 'Đang dừng';
-    return;
-  }
+// Chỉ nhắc việc cần làm; đang phát / đang đọc / tạm dừng đã hiện trên màn hình đài
+function updatePlayerStatus(state: StateDTO): void {
+  const { mode } = state.player;
   if (!unlocked) {
-    playerStatusEl.textContent =
-      state.player.mode === 'PLAYING' ? 'Bấm Bắt đầu phát để mở khoá loa' : 'Đang dừng';
+    playerStatusEl.textContent = mode === 'PLAYING' ? 'Bấm Bắt đầu phát để mở khoá loa' : '';
     return;
   }
-  if (!state.current || state.player.mode === 'STOPPED') {
-    playerStatusEl.textContent = 'Hết bài — thêm bài là phát tiếp';
-    return;
-  }
-  if (state.player.mode === 'PAUSED') {
-    playerStatusEl.textContent = 'Tạm dừng';
-    return;
-  }
-  const phase = player.getPhase();
-  if (phase === 'podcast') {
-    playerStatusEl.textContent = 'Đang đọc lời nhắn';
-  } else if (phase === 'song') {
-    playerStatusEl.textContent = 'Đang phát nhạc';
-  } else {
-    playerStatusEl.textContent = 'Đang phát';
-  }
+  playerStatusEl.textContent =
+    !state.current || mode === 'STOPPED' ? 'Hết bài — thêm bài là phát tiếp' : '';
 }
 
 const player = new RadioPlayer(
@@ -128,9 +111,7 @@ const player = new RadioPlayer(
       handleAdminError(err);
     }
   },
-  () => {
-    updatePlayerStatus(currentState);
-  },
+  undefined,
   ({ songId, ...progress }) => {
     // Chỉ để trang chung hiện đúng đồng hồ ⇒ báo lỗi cũng không được làm gián đoạn nhạc
     playerProgress({ currentSongId: songId, ...progress })

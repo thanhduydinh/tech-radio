@@ -37,7 +37,10 @@
   </div>
 
   <section class="radio" aria-label="Đài phát">
-    <h1 class="name">Tech Radio</h1>
+    <div class="radio-head">
+      <h1 class="name">Tech Radio</h1>
+      <span class="player-status" id="playerStatus" role="status"></span>
+    </div>
     <div class="radio-top">
       <div class="speaker video"><div id="yt"></div></div>
       <div class="display" id="now"></div>
@@ -58,7 +61,6 @@
         Âm lượng nhạc
         <input id="songVol" type="range" min="0" max="100" value="100" />
       </label>
-      <span class="player-status" id="playerStatus" role="status">Đang dừng</span>
       <audio id="podcast" preload="auto"></audio>
     </div>
   </section>
