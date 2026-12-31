@@ -1,7 +1,17 @@
 import type { StateDTO, Voice } from '../../../shared/types';
 import { pollDelayMs } from '../../../shared/poll';
 import { getState, getVoices } from '../shared/api';
-import { bindAddSongModal, bindMini, fmtElapsed, renderArt, renderDial, renderNow, renderRows, toast } from '../shared/ui';
+import {
+  bindAddSongModal,
+  bindMini,
+  prefersReducedMotion,
+  renderArt,
+  renderDial,
+  renderNow,
+  renderRows,
+  tickClock,
+  toast,
+} from '../shared/ui';
 
 const nowEl = document.getElementById('now') as HTMLElement;
 const dialEl = document.getElementById('dial') as HTMLElement;
@@ -25,9 +35,9 @@ function updateTabCounts(state: StateDTO): void {
   tabPlayedBtn.textContent = `Lịch sử phát (${state.played.length})`;
 }
 
-function renderTable(state: StateDTO): void {
+function renderTable(state: StateDTO, enter = false): void {
   const songs = tab === 'queue' ? state.queue : state.played;
-  renderRows(rowsEl, songs, { admin: false, tab });
+  renderRows(rowsEl, songs, { admin: false, tab, enter });
 }
 
 function setTab(nextTab: 'queue' | 'played'): void {
@@ -36,8 +46,40 @@ function setTab(nextTab: 'queue' | 'played'): void {
   tabQueueBtn.classList.toggle('on', tab === 'queue');
   tabPlayedBtn.classList.toggle('on', tab === 'played');
   if (currentState) {
-    renderTable(currentState);
+    renderTable(currentState, true);
   }
+}
+
+function renderState(state: StateDTO, enter: boolean): void {
+  renderNow(nowEl, state);
+  renderArt(speakerEl, state);
+  renderDial(dialEl, state);
+  renderMini(state);
+  updateTabCounts(state);
+  renderTable(state, enter);
+}
+
+const listKey = (state: StateDTO) => [state.current, ...state.queue].map((song) => song?.id).join();
+
+// Hàng chờ thay đổi thì các dòng trượt về chỗ mới thay vì nhảy (View Transitions, trình duyệt cũ thì vẽ thẳng)
+function applyState(state: StateDTO): void {
+  const previous = currentState;
+  currentState = state;
+  lastVersion = state.version;
+  const animate =
+    previous !== null &&
+    listKey(previous) !== listKey(state) &&
+    'startViewTransition' in document &&
+    !document.hidden &&
+    !document.documentElement.classList.contains('modal-open') &&
+    !prefersReducedMotion();
+  if (!animate) {
+    renderState(state, previous === null);
+    return;
+  }
+  const transition = document.startViewTransition(() => renderState(state, false));
+  transition.ready.catch(() => {}); // bị bỏ qua (đổi tab, đổi cỡ cửa sổ) thì nội dung vẫn đã cập nhật
+  transition.finished.catch(() => {});
 }
 
 function schedulePoll(): void {
@@ -65,14 +107,7 @@ async function refresh(force = false): Promise<void> {
     hasNetworkError = false;
 
     if (force || nextState.version !== lastVersion) {
-      currentState = nextState;
-      lastVersion = nextState.version;
-      renderNow(nowEl, nextState);
-      renderArt(speakerEl, nextState);
-      renderDial(dialEl, nextState);
-      renderMini(nextState);
-      updateTabCounts(nextState);
-      renderTable(nextState);
+      applyState(nextState);
     }
   } catch (err) {
     if (!hasNetworkError) {
@@ -98,11 +133,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 window.setInterval(() => {
-  if (!currentState?.current || currentState.player.mode !== 'PLAYING') return;
-  const elapsedEl = nowEl.querySelector<HTMLElement>('[data-elapsed]');
-  if (elapsedEl) {
-    elapsedEl.textContent = fmtElapsed(currentState.player.startedAt);
-  }
+  if (currentState) tickClock(nowEl, dialEl, currentState);
 }, 1000);
 
 const addModal = bindAddSongModal({

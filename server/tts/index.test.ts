@@ -49,12 +49,29 @@ describe('synthesize', () => {
     expect(speech).toMatchObject({ mime: 'audio/mpeg', voiceId: 'vi-VN-NamMinhNeural' });
   });
 
-  it('lỗi khác 429 thì không thử mô hình khác; Edge cũng lỗi ⇒ Google Dịch', async () => {
-    h.fetch.mockResolvedValue(new Response('', { status: 500 }));
+  it('mô hình đầu lỗi máy chủ hoặc đứt mạng ⇒ thử mô hình kế, vẫn đúng giọng', async () => {
+    h.fetch
+      .mockResolvedValueOnce(new Response('', { status: 500 }))
+      .mockRejectedValueOnce(new Error('hết giờ'))
+      .mockResolvedValueOnce(geminiOk());
+    expect(await synthesize('a', 'gemini-Sulafat')).toMatchObject({ voiceId: 'gemini-Sulafat' });
+    expect(h.fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('sai khoá Gemini thì không thử mô hình khác; Edge cũng lỗi ⇒ Google Dịch', async () => {
+    h.fetch.mockResolvedValue(new Response('', { status: 403 }));
     h.edge.mockRejectedValue(new Error('đứt'));
     const speech = await synthesize('a', 'gemini-Sulafat');
     expect(h.fetch).toHaveBeenCalledOnce();
     expect(speech.voiceId).toBe('google-vi');
+  });
+
+  it('mỗi kiểu đọc gửi một chỉ dẫn phong cách riêng', async () => {
+    h.fetch.mockImplementation(async () => geminiOk());
+    await synthesize('a', 'gemini-Sulafat', 'vui');
+    await synthesize('a', 'gemini-Sulafat', 'tin');
+    const [vui, tin] = [0, 1].map((i) => sentBody(i).input[0].content[0].annotations[0].style);
+    expect(vui).not.toBe(tin);
   });
 });
 

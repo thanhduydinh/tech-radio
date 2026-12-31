@@ -1,11 +1,11 @@
 # Tech Radio
 
-Trang phát nhạc YouTube theo yêu cầu cho Team Tech, có giọng đọc AI (podcast) giới thiệu lời nhắn trước mỗi bài.
+Trang phát nhạc YouTube theo yêu cầu cho Team Tech, có giọng đọc AI (podcast) đọc lời nhắn trên nền nhạc dạo của mỗi bài.
 
 ## Mục đích
 
 - **Trang chung (`/`)**: mọi người vào xem bài đang phát, hàng chờ, lịch sử phát trong ngày, và bấm **Gửi bài** (dán link YouTube, nhập lời nhắn, chọn giọng đọc và nghe thử trực tiếp). Không cần đăng nhập.
-- **Trang máy loa (`/admin`)**: bảo vệ bằng mật khẩu (`ADMIN_PASSWORD`). Chỉ máy cắm loa mở trang này để phát âm thanh thật: đọc podcast xong tự chuyển sang phát YouTube, hết bài tự sang bài kế tiếp; hỗ trợ Bắt đầu / Tạm dừng / Bỏ qua, kéo thả đổi thứ tự, sửa lời nhắn/giọng, xoá bài.
+- **Trang máy loa (`/admin`)**: bảo vệ bằng mật khẩu (`ADMIN_PASSWORD`). Chỉ máy cắm loa mở trang này để phát âm thanh thật: AI đọc lời nhắn trên nhạc dạo, đọc xong nhạc to dần, hết bài tự sang bài kế tiếp; hỗ trợ Bắt đầu / Tạm dừng / Bỏ qua, kéo thả đổi thứ tự, sửa lời nhắn/giọng/kiểu đọc/giây bắt đầu hát, xoá bài.
 
 ## Chạy local
 
@@ -36,14 +36,16 @@ Trang phát nhạc YouTube theo yêu cầu cho Team Tech, có giọng đọc AI 
 
 1. Người dùng thêm bài kèm lời nhắn → server gọi YouTube oEmbed lấy tiêu đề/ảnh, gọi TTS tạo file âm thanh (MP3 hoặc WAV giả lập) và lưu vào Postgres.
 2. Khi máy loa bấm **Bắt đầu** trên `/admin`, trình duyệt được mở khoá autoplay:
-   - Nếu bài hiện tại có podcast (`podcastUrl`), thẻ `<audio>` phát lời nhắn trước.
-   - Khi `<audio>` kết thúc (`ended`), trình phát gọi `yt.loadVideoById(youtubeId)` trên YouTube IFrame API.
+   - Bài có lời nhắn: nhạc mở nhỏ (18% âm lượng) và AI đọc trên nền nhạc dạo, căn để đọc xong trước lúc ca sĩ hát. Lời nhắn dài hơn nhạc dạo thì AI đọc trước một đoạn rồi nhạc mới vào (`shared/talkover.ts`).
+   - Đọc xong thì nhạc to dần về mức thường; 3 giây cuối bài nhỏ dần.
+   - Giây bắt đầu hát lấy từ lời bài hát có mốc thời gian ở [LRCLIB](https://lrclib.net) (`server/lib/lyrics.ts`). Không tra được thì coi nhạc dạo dài 8 giây. Tra sai thì sửa ở nút **Sửa** trên `/admin`.
+   - Máy loa báo vị trí bài qua `POST /api/admin/player/progress` để trang chung hiện đúng đồng hồ và thời gian còn lại.
    - Khi video kết thúc (`ENDED`) hoặc lỗi không nhúng được (`onError`), client gọi `POST /api/admin/player/next` để chuyển sang bài kế tiếp trong hàng chờ.
 
 ## Kiến trúc & giới hạn Vercel
 
 - **Polling** thay cho WebSocket: Vercel chạy serverless function ngắn hạn, không giữ kết nối WebSocket lâu dài. Server gắn trường `PlayerState.version` tăng dần mỗi lần có thay đổi để client chỉ vẽ lại DOM khi cần.
-- **Nhịp polling** (`shared/poll.ts`) chọn theo hạn mức miễn phí: đang phát 10 giây · không phát 30 giây · ngoài giờ làm (20h–7h, cuối tuần) mà không phát thì 1 giờ. Trang chung ngừng hỏi khi tab ẩn, mở lại là làm mới ngay. Hệ quả: gửi bài lúc máy loa đang nghỉ ngoài giờ thì phải bấm **Bắt đầu phát** trên máy loa (hoặc tải lại trang) để phát ngay.
+- **Nhịp polling** (`shared/poll.ts`) chọn theo hạn mức miễn phí: đang phát 10 giây (đang đọc lời nhắn thì 3 giây, và hỏi ngay khi hết bài) · không phát 30 giây · ngoài giờ làm (20h–7h, cuối tuần) mà không phát thì 1 giờ. Trang chung ngừng hỏi khi tab ẩn, mở lại là làm mới ngay. Hệ quả: gửi bài lúc máy loa đang nghỉ ngoài giờ thì phải bấm **Bắt đầu phát** trên máy loa (hoặc tải lại trang) để phát ngay.
 - **Giới hạn gửi bài**: 3 bài / 10 phút cho mỗi tên người gửi trên cùng một IP (bài ẩn danh không tính), và 30 bài / 10 phút cho cả IP (văn phòng thường dùng chung 1 IP).
 - **Lưu audio podcast trong Postgres (`Bytes`)** thay cho ổ đĩa local: môi trường serverless không có ổ đĩa bền vững; mỗi đoạn podcast ~300 ký tự chỉ nặng khoảng 50–100 KB nên lưu thẳng vào DB là gọn nhất.
 

@@ -34,6 +34,9 @@ model Song {
   voiceId       String?
   podcastAudio  Bytes?
   podcastMime   String?
+  readStyle     String? // kiểu đọc lời nhắn: vui | am | tin
+  durationSec   Int? // độ dài video, máy loa báo về khi phát
+  vocalStartSec Float? // giây ca sĩ bắt đầu hát; null = chưa biết
   status        SongStatus @default(QUEUED)
   position      Int
   ipHash        String
@@ -51,6 +54,9 @@ model PlayerState {
   mode          PlayerMode @default(STOPPED)
   currentSongId String?
   startedAt     DateTime?
+  phase         String? // podcast | song, máy loa báo về
+  positionSec   Float? // vị trí nhạc tại thời điểm positionAt
+  positionAt    DateTime?
   version       Int        @default(0) // tăng mỗi lần có thay đổi ⇒ client biết có cần vẽ lại
   updatedAt     DateTime   @updatedAt
 }

@@ -28,7 +28,7 @@
     <div class="mini-in">
       <span class="mini-name">Tech Radio</span>
       <div class="thumb" id="miniArt" aria-hidden="true"></div>
-      <div class="mini-song" id="miniSong"></div>
+      <button class="mini-song" id="miniSong" type="button" title="Lên đầu trang"></button>
       <div class="mini-eq" id="miniEq" aria-hidden="true"></div>
       <button class="btn sm" id="miniPlay" data-proxy="btnStart" type="button">Phát</button>
       <button class="btn sm" data-proxy="btnSkip" type="button">Bỏ qua</button>
@@ -53,6 +53,10 @@
       <label class="vol" for="podVol">
         Âm lượng lời nhắn
         <input id="podVol" type="range" min="0" max="100" value="80" />
+      </label>
+      <label class="vol" for="songVol">
+        Âm lượng nhạc
+        <input id="songVol" type="range" min="0" max="100" value="100" />
       </label>
       <span class="player-status" id="playerStatus" role="status">Đang dừng</span>
       <audio id="podcast" preload="auto"></audio>
@@ -82,27 +86,26 @@
 <div class="backdrop" id="addModal">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="add-title">
     <h2 id="add-title">Gửi bài</h2>
-    <div class="field">
-      <label for="f-url">Link YouTube</label>
-      <input id="f-url" type="url" placeholder="https://www.youtube.com/watch?v=... hoặc https://youtu.be/..." />
-      <div id="yt-preview"></div>
+    <div class="modal-body">
+      <div class="field">
+        <label for="f-url">Link YouTube</label>
+        <input id="f-url" type="url" placeholder="Dán link YouTube vào đây" />
+        <div id="yt-preview"></div>
+      </div>
+      <div class="field">
+        <label for="f-name">Tên bạn <span class="optional">(không bắt buộc)</span></label>
+        <input id="f-name" maxlength="40" placeholder="Để trống sẽ hiện Ẩn danh" />
+      </div>
+      <div class="field">
+        <label for="f-text">Lời nhắn <span class="optional">(không bắt buộc)</span></label>
+        <textarea id="f-text" maxlength="300" placeholder="AI sẽ đọc lời nhắn trước khi vào bài"></textarea>
+        <div class="hint" id="count">0/300</div>
+      </div>
+      <div class="reading" id="f-reading"></div>
     </div>
-    <div class="field">
-      <label for="f-name">Tên bạn (không bắt buộc)</label>
-      <input id="f-name" maxlength="40" placeholder="Để trống sẽ hiện Ẩn danh" />
-    </div>
-    <div class="field">
-      <label for="f-text">Lời nhắn, AI đọc trước khi phát bài (không bắt buộc)</label>
-      <textarea id="f-text" maxlength="300" placeholder="Nhập lời nhắn để AI đọc..."></textarea>
-      <div class="hint"><span>Tối đa 300 ký tự</span><span id="count">0/300</span></div>
-    </div>
-    <div class="field">
-      <div class="field-label">Giọng đọc</div>
-      <div class="voices" id="voices"></div>
-    </div>
-    <div class="err-msg" role="alert" id="form-error"></div>
     <div class="modal-foot">
-      <button class="btn ghost" id="closeAdd" type="button">Huỷ</button>
+      <div class="err-msg" role="alert" id="form-error"></div>
+      <button class="btn" id="closeAdd" type="button">Huỷ</button>
       <button class="btn primary" id="submitAdd" type="button">Gửi bài</button>
     </div>
   </div>
@@ -111,22 +114,25 @@
 <div class="backdrop" id="editModal">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="edit-title">
     <h2 id="edit-title">Sửa bài</h2>
-    <div class="field">
-      <label for="e-name">Tên người gửi (không bắt buộc)</label>
-      <input id="e-name" maxlength="40" placeholder="Để trống sẽ hiện Ẩn danh" />
+    <div class="modal-body">
+      <div class="field">
+        <label for="e-name">Tên người gửi <span class="optional">(không bắt buộc)</span></label>
+        <input id="e-name" maxlength="40" placeholder="Để trống sẽ hiện Ẩn danh" />
+      </div>
+      <div class="field">
+        <label for="e-text">Lời nhắn</label>
+        <textarea id="e-text" maxlength="300"></textarea>
+        <div class="hint" id="e-count">0/300</div>
+      </div>
+      <div class="reading" id="e-reading"></div>
+      <div class="field">
+        <label for="e-vocal">Giây bắt đầu hát <span class="optional">(AI đọc xong trước lúc này)</span></label>
+        <input id="e-vocal" type="number" min="0" max="120" step="0.1" inputmode="decimal" placeholder="Để trống: coi nhạc dạo dài 8 giây" />
+      </div>
     </div>
-    <div class="field">
-      <label for="e-text">Lời nhắn</label>
-      <textarea id="e-text" maxlength="300"></textarea>
-      <div class="hint"><span>Tối đa 300 ký tự</span><span id="e-count">0/300</span></div>
-    </div>
-    <div class="field">
-      <div class="field-label">Giọng đọc</div>
-      <div class="voices" id="e-voices"></div>
-    </div>
-    <div class="err-msg" role="alert" id="edit-error"></div>
     <div class="modal-foot">
-      <button class="btn ghost" id="closeEdit" type="button">Huỷ</button>
+      <div class="err-msg" role="alert" id="edit-error"></div>
+      <button class="btn" id="closeEdit" type="button">Huỷ</button>
       <button class="btn primary" id="saveEdit" type="button">Lưu thay đổi</button>
     </div>
   </div>
