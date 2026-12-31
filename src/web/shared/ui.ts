@@ -834,7 +834,7 @@ export function bindAddSongModal(opts: {
 
   const showPreview = (
     title = 'Chưa chọn bài',
-    note = 'Tên bài và ảnh sẽ hiện ở đây',
+    note = 'Ảnh và tên bài hiện ở đây',
     tone: '' | 'ok' | 'err' = '',
     thumbnailUrl: string | null = null,
   ) => {
