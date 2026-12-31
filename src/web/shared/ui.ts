@@ -133,14 +133,17 @@ function ensureEq(el: HTMLElement, count: number): HTMLElement {
   return eq;
 }
 
-// Dải sóng trên đài: thêm một lớp cột cam y hệt chồng lên, lộ dần từ trái sang theo nhạc
+// Dải sóng trên đài gồm hai lớp cột y hệt nhau: xám cho phần chưa phát, cam cho phần đã phát
 function ensureDialEq(el: HTMLElement): HTMLElement {
   const eq = ensureEq(el, EQ_BARS);
   if (!eq.querySelector('.eq-fill')) {
     const fill = document.createElement('div');
     fill.className = 'eq-fill';
+    const rest = document.createElement('div');
+    rest.className = 'eq-rest';
     fill.append(...[...eq.children].map((bar) => bar.cloneNode()));
-    eq.appendChild(fill);
+    rest.append(...eq.children);
+    eq.append(rest, fill);
   }
   return eq;
 }
@@ -238,34 +241,45 @@ export function renderDial(el: HTMLElement, state: StateDTO): void {
 
 // Đang kéo trên sóng thì hiện vị trí theo tay thay vì vị trí nhạc
 const seeking = new WeakMap<HTMLElement, { songId: string; sec: number }>();
-const fills = new WeakMap<HTMLElement, { duration: number; animation: Animation }>();
+const fills = new WeakMap<HTMLElement, { duration: number; animations: Animation[] }>();
 const FILL_DRIFT_MS = 300;
 
-// Trình duyệt tự kéo lớp cam chạy đều từ đầu tới cuối bài; ở đây chỉ chỉnh lại khi lệch, tua hoặc dừng
+// Mỗi lớp chỉ hiện phần của mình, để cột cam nhún không lộ cột xám phía sau
+const WAVE_CLIPS = [
+  ['.eq-fill', 'inset(0 100% 0 0)', 'inset(0 0 0 0)'],
+  ['.eq-rest', 'inset(0 0 0 0)', 'inset(0 0 0 100%)'],
+] as const;
+
+// Trình duyệt tự kéo ranh giới hai lớp chạy đều từ đầu tới cuối bài; ở đây chỉ chỉnh lại khi lệch, tua hoặc dừng
 function syncFill(el: HTMLElement, at: number | null, duration: number, running: boolean): void {
   let entry = fills.get(el);
   if (at === null || entry?.duration !== duration) {
-    entry?.animation.cancel();
+    entry?.animations.forEach((animation) => animation.cancel());
     fills.delete(el);
     entry = undefined;
   }
   if (at === null) return;
   if (!entry) {
-    const fill = el.querySelector('.eq-fill') as HTMLElement;
-    const animation = fill.animate(
-      [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }],
-      { duration: duration * 1000, fill: 'both' },
-    );
-    animation.pause();
-    animation.currentTime = at * 1000;
-    entry = { duration, animation };
+    const animations = WAVE_CLIPS.map(([layer, from, to]) => {
+      const animation = (el.querySelector(layer) as HTMLElement).animate([{ clipPath: from }, { clipPath: to }], {
+        duration: duration * 1000,
+        fill: 'both',
+      });
+      animation.pause();
+      animation.currentTime = at * 1000;
+      return animation;
+    });
+    entry = { duration, animations };
     fills.set(el, entry);
   }
-  const { animation } = entry;
-  const drift = Math.abs(Number(animation.currentTime ?? 0) - at * 1000);
-  if (drift > (running ? FILL_DRIFT_MS : 0)) animation.currentTime = at * 1000;
-  if (!running) animation.pause();
-  else if (animation.playState === 'paused') animation.play();
+  const { animations } = entry;
+  const drift = Math.abs(Number(animations[0].currentTime ?? 0) - at * 1000);
+  const adjust = drift > (running ? FILL_DRIFT_MS : 0);
+  for (const animation of animations) {
+    if (adjust) animation.currentTime = at * 1000;
+    if (!running) animation.pause();
+    else if (animation.playState === 'paused') animation.play();
+  }
 }
 
 function tickDial(el: HTMLElement, state: StateDTO): void {
@@ -818,6 +832,22 @@ export function bindAddSongModal(opts: {
     opts.getVoices,
   );
 
+  const showPreview = (
+    title = 'Chưa chọn bài',
+    note = 'Tên bài và ảnh sẽ hiện ở đây',
+    tone: '' | 'ok' | 'err' = '',
+    thumbnailUrl: string | null = null,
+  ) => {
+    const thumbStyle = thumbnailUrl ? ` style="background-image:url('${esc(thumbnailUrl)}')"` : '';
+    ytPreviewEl.innerHTML = `
+      <div class="preview-yt">
+        <div class="thumb"${thumbStyle}></div>
+        <div><b>${esc(title)}</b><div class="note ${tone}">${esc(note)}</div></div>
+      </div>
+    `;
+  };
+  showPreview();
+
   const open = () => {
     const savedName = localStorage.getItem(NAME_STORAGE_KEY);
     if (savedName && !nameInput.value) {
@@ -857,7 +887,7 @@ export function bindAddSongModal(opts: {
     const raw = urlInput.value.trim();
     if (!raw) {
       previewSeq += 1;
-      ytPreviewEl.innerHTML = '';
+      showPreview();
       return;
     }
     const seq = ++previewSeq;
@@ -865,7 +895,7 @@ export function bindAddSongModal(opts: {
       ytPreviewEl.innerHTML = `
         <div class="preview-yt">
           <div class="thumb skel"></div>
-          <div><div class="skel"></div><div class="voice">Đang tìm bài…</div></div>
+          <div><div class="skel"></div><div class="note">Đang tìm bài…</div></div>
         </div>
       `;
     }
@@ -873,19 +903,10 @@ export function bindAddSongModal(opts: {
       try {
         const info = await previewYoutube(raw);
         if (seq !== previewSeq) return;
-        const thumbStyle = info.thumbnailUrl
-          ? ` style="background-image:url('${esc(info.thumbnailUrl)}')"`
-          : '';
-        ytPreviewEl.innerHTML = `
-          <div class="preview-yt">
-            <div class="thumb"${thumbStyle}></div>
-            <div><b>${esc(cleanTitle(info.title))}</b><div class="voice">Đã nhận ra bài này</div></div>
-          </div>
-        `;
+        showPreview(cleanTitle(info.title), 'Đã nhận ra bài này', 'ok', info.thumbnailUrl);
       } catch (err) {
         if (seq !== previewSeq) return;
-        const msg = err instanceof Error ? err.message : 'Link YouTube không hợp lệ';
-        ytPreviewEl.innerHTML = `<div class="err-msg">${esc(msg)}</div>`;
+        showPreview('Chưa nhận ra bài', err instanceof Error ? err.message : 'Link YouTube không hợp lệ', 'err');
       }
     }, 500);
   };
@@ -914,7 +935,7 @@ export function bindAddSongModal(opts: {
       urlInput.value = '';
       textInput.value = '';
       countEl.textContent = '0/300';
-      ytPreviewEl.innerHTML = '';
+      showPreview();
       close();
       toast(voiceNotice(song, voiceId) ?? 'Đã thêm vào hàng chờ', 'ok');
       opts.onAdded();
