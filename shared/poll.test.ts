@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isQuietTime, POLL_IDLE_MS, POLL_PLAYING_MS, POLL_QUIET_MS, pollDelayMs } from './poll';
+import { isQuietTime, POLL_IDLE_MS, POLL_INTRO_MS, POLL_PLAYING_MS, POLL_QUIET_MS, pollDelayMs } from './poll';
 import type { SongDTO, StateDTO } from './types';
 
 const at = (iso: string) => new Date(iso).getTime();
@@ -14,6 +14,9 @@ function state(mode: StateDTO['player']['mode'], startedAt: number | null): Stat
       mode,
       currentSongId: current?.id ?? null,
       startedAt: startedAt === null ? null : new Date(startedAt).toISOString(),
+      phase: null,
+      positionSec: null,
+      positionAt: null,
     },
     current,
     queue: [],
@@ -49,5 +52,22 @@ describe('pollDelayMs', () => {
 
   it('chưa có dữ liệu thì thử lại sau 30 giây', () => {
     expect(pollDelayMs(null, NIGHT)).toBe(POLL_IDLE_MS);
+  });
+
+  it('đang đọc lời nhắn thì hỏi nhanh hơn, quá 1 phút không thấy máy loa báo thì thôi', () => {
+    const intro = state('PLAYING', WORK - 5_000);
+    intro.current!.podcastUrl = '/api/songs/a/podcast';
+    expect(pollDelayMs(intro, WORK)).toBe(POLL_INTRO_MS);
+    expect(pollDelayMs(intro, WORK + 120_000)).toBe(POLL_PLAYING_MS);
+    intro.player.phase = 'song';
+    expect(pollDelayMs(intro, WORK)).toBe(POLL_PLAYING_MS);
+  });
+
+  it('sắp hết bài thì hỏi ngay sau khi bài kết thúc', () => {
+    const song = state('PLAYING', WORK - 200_000);
+    song.current!.durationSec = 200;
+    Object.assign(song.player, { phase: 'song', positionSec: 196, positionAt: new Date(WORK).toISOString() });
+    expect(pollDelayMs(song, WORK)).toBe(5_500);
+    expect(pollDelayMs(song, WORK + 60_000)).toBe(POLL_PLAYING_MS);
   });
 });

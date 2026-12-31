@@ -5,7 +5,7 @@ import { env } from '../env.js';
 import { adminTokenSecret, verifyAdminToken } from '../lib/auth.js';
 import { HttpError } from '../lib/youtube.js';
 import { login } from '../services/login.js';
-import { deleteSong, next, pause, reorder, replaySong, start, updateSong } from '../services/queue.js';
+import { deleteSong, next, pause, reorder, reportProgress, replaySong, start, updateSong } from '../services/queue.js';
 
 const loginSchema = z.object({
   password: z.string().min(1, 'Thiếu mật khẩu'),
@@ -15,6 +15,13 @@ const nextBodySchema = z.object({
   currentSongId: z.string().min(1),
   result: z.enum(['PLAYED', 'SKIPPED', 'ERROR']),
   errorReason: z.string().optional(),
+});
+
+const progressSchema = z.object({
+  currentSongId: z.string().min(1),
+  phase: z.enum(['podcast', 'song']),
+  positionSec: z.number().min(0).max(86_400),
+  durationSec: z.number().min(1).max(86_400).nullable(),
 });
 
 const songIdParamsSchema = z.object({
@@ -52,6 +59,11 @@ export async function adminRoutes(app: FastifyInstance) {
     protectedApp.post('/player/next', async (req) => {
       const body = nextBodySchema.parse(req.body);
       return next(body);
+    });
+
+    protectedApp.post('/player/progress', async (req, reply) => {
+      await reportProgress(progressSchema.parse(req.body));
+      return reply.code(204).send();
     });
 
     protectedApp.patch('/songs/:id', async (req) => {

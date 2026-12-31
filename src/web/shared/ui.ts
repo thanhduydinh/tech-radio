@@ -1,4 +1,6 @@
-import type { SongDTO, SongStatus, StateDTO, Voice } from '../../../shared/types';
+import { currentPosition } from '../../../shared/talkover';
+import { cleanTitle } from '../../../shared/title';
+import type { ReadStyle, SongDTO, SongStatus, StateDTO, Voice } from '../../../shared/types';
 import { addSong, previewTts, previewYoutube } from './api';
 
 const NAME_STORAGE_KEY = 'techRadioName';
@@ -19,13 +21,13 @@ export function fmtTime(iso: string): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
-export function fmtElapsed(iso: string | null): string {
-  if (!iso) return '0:00';
-  const ms = Date.now() - new Date(iso).getTime();
-  const totalSec = Math.max(0, Math.floor(ms / 1000));
-  const min = Math.floor(totalSec / 60);
-  const sec = totalSec % 60;
-  return `${min}:${String(sec).padStart(2, '0')}`;
+function fmtDuration(sec: number): string {
+  const total = Math.max(0, Math.floor(sec));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+}
+
+export function prefersReducedMotion(): boolean {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
 let toastTimer: number | undefined;
@@ -45,10 +47,28 @@ export function toast(msg: string, kind: 'ok' | 'err' = 'ok'): void {
   }, 3000);
 }
 
+function titleHtml(song: SongDTO): string {
+  return esc(cleanTitle(song.title));
+}
+
 function senderLine(song: SongDTO): string {
-  const channel = song.channel ? `${esc(song.channel)} · ` : '';
+  // Tên bài thường đã có tên ca sĩ, không nhắc lại
+  const known = song.channel && song.title.toLowerCase().includes(song.channel.toLowerCase());
+  const channel = song.channel && !known ? `${esc(song.channel)} · ` : '';
   return `${channel}<b>${esc(song.requesterName)}</b> gửi`;
 }
+
+function isReading(state: StateDTO): boolean {
+  return Boolean(state.current?.podcastText) && state.player.phase === 'podcast';
+}
+
+// Bài đang ở giây thứ mấy; máy loa chưa báo thì ước lượng từ lúc bài lên sóng
+function elapsedSec(state: StateDTO): number {
+  const { startedAt } = state.player;
+  return currentPosition(state.player) ?? (startedAt ? (Date.now() - new Date(startedAt).getTime()) / 1000 : 0);
+}
+
+const LONG_MESSAGE = 120; // dài hơn thì dùng chữ nhỏ để vừa khung cố định
 
 export function renderNow(el: HTMLElement, state: StateDTO): void {
   const song = state.current;
@@ -65,21 +85,34 @@ export function renderNow(el: HTMLElement, state: StateDTO): void {
     return;
   }
 
-  // startedAt không dịch theo lúc tạm dừng ⇒ chỉ hiện đồng hồ khi đang phát
-  const clock = playing ? `<span data-elapsed>${fmtElapsed(state.player.startedAt)}</span>` : '';
-  const quoteHtml = song.podcastText
-    ? `<div class="quote"><p title="${esc(song.podcastText)}">“${esc(song.podcastText)}”</p>${song.voiceName ? `<small>Giọng ${esc(song.voiceName)}</small>` : ''}</div>`
+  const message = song.podcastText;
+  if (message && isReading(state)) {
+    el.innerHTML = `
+      <div class="display-head"><span>${playing ? 'Đang đọc lời nhắn' : 'Tạm dừng'}</span></div>
+      <div class="quote read${message.length > LONG_MESSAGE ? ' long' : ''}"><p title="${esc(message)}">“${esc(message)}”</p></div>
+      <div class="by"><b>${esc(song.requesterName)}</b> gửi<span class="line" title="${esc(song.title)}">${titleHtml(song)}</span></div>
+    `;
+    return;
+  }
+
+  const clock = playing || state.player.positionAt ? `<span data-elapsed>${fmtDuration(elapsedSec(state))}</span>` : '';
+  const quoteHtml = message
+    ? `<div class="quote"><p title="${esc(message)}">“${esc(message)}”</p>${song.voiceName ? `<small>Giọng ${esc(song.voiceName)}</small>` : ''}</div>`
     : '';
 
   el.innerHTML = `
     <div class="display-head"><span>${modeText(state)}</span>${clock}</div>
     <div>
-      <h2>${esc(song.title)}</h2>
+      <h2 title="${esc(song.title)}">${titleHtml(song)}</h2>
       <div class="by">${senderLine(song)}</div>
     </div>
     ${quoteHtml}
   `;
 }
+
+const EQ_BARS = 64;
+const EQ_BARS_NARROW = 24; // khớp phần ẩn bớt cột trong styles.css
+const narrowScreen = window.matchMedia('(max-width: 860px)');
 
 // Nhịp mô phỏng: iframe YouTube không cho đọc âm thanh. Chỉ dựng cột 1 lần để cột không giật mỗi khi có dữ liệu mới
 function ensureEq(el: HTMLElement, count: number): void {
@@ -102,27 +135,86 @@ function modeText(state: StateDTO): string {
   return state.player.mode === 'PLAYING' ? 'Đang phát' : 'Tạm dừng';
 }
 
-// Cột sóng, bên dưới là trạng thái và tối đa 3 bài kế tiếp
+// Cột sóng kiêm thanh thời gian, bên dưới là trạng thái, bài kế tiếp và thời gian còn lại
 export function renderDial(el: HTMLElement, state: StateDTO): void {
-  ensureEq(el, 64);
-  let list = el.querySelector<HTMLElement>('.stations');
-  if (!list) {
-    list = document.createElement('ol');
-    list.className = 'stations';
-    el.appendChild(list);
+  ensureEq(el, EQ_BARS);
+  let info = el.querySelector<HTMLElement>('.dial-info');
+  if (!info) {
+    info = document.createElement('div');
+    info.className = 'dial-info';
+    el.appendChild(info);
   }
-  const next = state.queue
-    .slice(0, 3)
-    .map((s, i) => `<li>${i + 1} · ${esc(s.title)}</li>`)
-    .join('');
-  list.innerHTML = `<li class="now-station">${modeText(state)}</li>${next}`;
+  const next = state.queue[0];
+  info.innerHTML = `
+    <span class="dial-mode">${modeText(state)}</span>
+    <span class="dial-next">${next ? `<span>Kế tiếp</span> ${titleHtml(next)}` : ''}</span>
+    <span class="dial-left" data-left></span>
+  `;
+
+  const eq = el.querySelector('.eq') as HTMLElement;
+  eq.querySelector('.vocal-mark')?.remove();
+  const { durationSec, vocalStartSec } = state.current ?? {};
+  if (isReading(state) && durationSec && vocalStartSec) {
+    const mark = document.createElement('div');
+    mark.className = 'vocal-mark';
+    mark.style.left = `${(vocalStartSec / durationSec) * 100}%`;
+    eq.appendChild(mark);
+  }
+  tickDial(el, state);
 }
 
+function tickDial(el: HTMLElement, state: StateDTO): void {
+  const bars = el.querySelectorAll('.eq i');
+  const left = el.querySelector<HTMLElement>('[data-left]');
+  const duration = state.current?.durationSec;
+  const position = currentPosition(state.player);
+  const known = Boolean(duration) && position !== null;
+  const progress = known ? Math.min(1, position! / duration!) : 1;
+  const visible = narrowScreen.matches ? EQ_BARS_NARROW : EQ_BARS;
+
+  el.classList.toggle('timed', known);
+  bars.forEach((bar, k) => bar.classList.toggle('rest', known && k / visible >= progress));
+  if (left) left.textContent = known ? `còn ${fmtDuration(duration! - position!)}` : '';
+}
+
+// Gọi mỗi giây: chỉ đổi chữ và class, không dựng lại DOM
+export function tickClock(nowEl: HTMLElement, dialEl: HTMLElement, state: StateDTO): void {
+  if (!state.current || state.player.mode !== 'PLAYING') return;
+  const elapsedEl = nowEl.querySelector<HTMLElement>('[data-elapsed]');
+  if (elapsedEl) elapsedEl.textContent = fmtDuration(elapsedSec(state));
+  tickDial(dialEl, state);
+}
+
+const ART_FADE_MS = 300;
+
+// Tải ảnh xong mới thay và cho mờ dần sang, để khung không nháy đen giữa hai bài
 function setArt(el: HTMLElement, song: SongDTO | null): void {
-  el.classList.toggle('art', song !== null);
-  el.style.backgroundImage = song
-    ? `url("https://i.ytimg.com/vi/${encodeURIComponent(song.youtubeId)}/hqdefault.jpg")`
-    : '';
+  const videoId = song?.youtubeId ?? '';
+  if ((el.dataset.video ?? '') === videoId) return;
+  el.dataset.video = videoId;
+  if (!videoId) {
+    el.replaceChildren();
+    return;
+  }
+
+  const url = `https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/hqdefault.jpg`;
+  const image = new Image();
+  image.onload = () => {
+    if (el.dataset.video !== videoId) return; // đã sang bài khác trong lúc tải
+    const layer = document.createElement('div');
+    layer.className = 'art-layer';
+    layer.style.backgroundImage = `url("${url}")`;
+    el.appendChild(layer);
+    const removeOld = () => {
+      while (layer.previousElementSibling) layer.previousElementSibling.remove();
+    };
+    if (prefersReducedMotion()) removeOld();
+    else layer.animate({ opacity: [0, 1] }, ART_FADE_MS).onfinish = removeOld;
+  };
+  image.onerror = () => {
+    if (el.dataset.video === videoId) el.replaceChildren();
+  };
+  image.src = url;
 }
 
 // Mặt loa ở trang chung: có bài thì hiện ảnh bài đó, không thì là lưới chấm
@@ -130,44 +222,29 @@ export function renderArt(el: HTMLElement, state: StateDTO): void {
   setArt(el, state.current);
 }
 
-const MINI_SPACE = 72; // chỗ dành cho thanh thu gọn, khớp scroll-padding-top trong styles.css
-const MIN_SCROLL = 40; // nhích ít hơn mức này thì để yên
-
-// Không để trang dừng lưng chừng ở khung radio: cuộn xuống thì trượt hẳn tới danh sách, cuộn lên thì về lại radio.
-// Màn hình thấp hơn khung radio thì vẫn cuộn tự do tới hết khung, để không lỡ nút nào.
-function bindScrollSettle(): void {
-  const radio = document.querySelector('.radio') as HTMLElement;
-  const list = document.querySelector('.list') as HTMLElement;
-  let restY = window.scrollY;
-
-  document.addEventListener('scrollend', () => {
-    const y = window.scrollY;
-    const delta = y - restY;
-    restY = y;
-    const listY = list.getBoundingClientRect().top + y - MINI_SPACE;
-    const radioEndY = Math.max(0, radio.getBoundingClientRect().bottom + y + 16 - window.innerHeight);
-    if (y <= radioEndY || y >= listY - 1 || Math.abs(delta) < MIN_SCROLL) return;
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    window.scrollTo({ top: delta > 0 ? listY : radioEndY, behavior: reduced ? 'auto' : 'smooth' });
-  });
-}
-
 // Thanh thu gọn ghim trên cùng khi đã cuộn qua radio. Trình phát YouTube không bị di chuyển nên nhạc không ngắt
 export function bindMini(): (state: StateDTO) => void {
   const mini = document.getElementById('mini') as HTMLElement;
+  const tabs = document.querySelector('.tabs') as HTMLElement;
   const radioTop = document.querySelector('.radio-top') as HTMLElement;
   const art = document.getElementById('miniArt') as HTMLElement;
   const songEl = document.getElementById('miniSong') as HTMLElement;
   const playBtn = document.getElementById('miniPlay') as HTMLButtonElement | null;
   ensureEq(document.getElementById('miniEq') as HTMLElement, 16);
 
-  bindScrollSettle();
-
   // Mốc là phần ảnh + tên bài
   new IntersectionObserver(
     ([entry]) => mini.classList.toggle('show', !entry.isIntersecting && entry.boundingClientRect.bottom < 80),
     { rootMargin: '-64px 0px 0px 0px' },
   ).observe(radioTop);
+
+  // Hàng tab dính dưới thanh thu gọn: dính rồi thì mới hiện đường kẻ
+  new IntersectionObserver(
+    ([entry]) => tabs.classList.toggle('stuck', entry.intersectionRatio < 1 && entry.boundingClientRect.top < 100),
+    { rootMargin: '-65px 0px 0px 0px', threshold: 1 },
+  ).observe(tabs);
+
+  songEl.onclick = () => window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
 
   // Nút trên thanh chỉ bấm hộ nút gốc, để logic phát nhạc nằm một chỗ
   mini.addEventListener('click', (e) => {
@@ -179,7 +256,7 @@ export function bindMini(): (state: StateDTO) => void {
     const song = state.current;
     setArt(art, song);
     songEl.innerHTML = song
-      ? `<b>${esc(song.title)}</b><span>${modeText(state)} · ${esc(song.requesterName)} gửi</span>`
+      ? `<b>${titleHtml(song)}</b><span>${modeText(state)} · ${esc(song.requesterName)} gửi</span>`
       : '<b>Chưa phát bài nào</b>';
     if (playBtn) {
       const playing = state.player.mode === 'PLAYING';
@@ -201,8 +278,9 @@ function renderStatusBadge(status: SongStatus, errorReason: string | null): stri
 export function renderRows(
   tbody: HTMLElement,
   songs: SongDTO[],
-  opts: { admin: boolean; tab: 'queue' | 'played' },
+  opts: { admin: boolean; tab: 'queue' | 'played'; enter?: boolean },
 ): void {
+  tbody.classList.toggle('enter', Boolean(opts.enter));
   if (songs.length === 0) {
     const msg =
       opts.tab === 'queue' ? 'Hàng chờ đang trống. Bấm Gửi bài để thêm.' : 'Hôm nay chưa phát bài nào.';
@@ -241,12 +319,12 @@ export function renderRows(
       }
 
       return `
-        <tr data-id="${id}"${canDrag ? ' draggable="true"' : ''}>
+        <tr data-id="${id}" style="--i:${Math.min(idx, 8)};--row:song-${id}"${canDrag ? ' draggable="true"' : ''}>
           <td class="col-num">${String(idx + 1).padStart(2, '0')}</td>
           <td class="col-song">
             <div class="song">
               <div class="thumb"${thumbStyle}></div>
-              <div><b>${esc(song.title)}</b><span>${esc(song.channel ?? '')}</span>${renderStatusBadge(song.status, song.errorReason)}</div>
+              <div><b title="${esc(song.title)}">${titleHtml(song)}</b><span>${esc(song.channel ?? '')}</span>${renderStatusBadge(song.status, song.errorReason)}</div>
             </div>
           </td>
           ${msgCell}
@@ -264,39 +342,205 @@ export function voiceNotice(song: SongDTO, wantedVoiceId: string): string | null
   return `Giọng bạn chọn đang bận hoặc hết lượt hôm nay, lời nhắn dùng giọng ${song.voiceName ?? 'dự phòng'}`;
 }
 
-export function renderVoicePicker(
-  el: HTMLElement,
-  voices: Voice[],
-  selectedId: string,
-  onPick: (id: string) => void,
-  onPreview: (voiceId: string, btn: HTMLButtonElement) => void,
-): void {
-  el.innerHTML = voices
-    .map(
-      (v) => `
-        <div class="voice-opt ${v.id === selectedId ? 'on' : ''}" data-id="${esc(v.id)}">
-          <button type="button" class="voice-pick" aria-pressed="${v.id === selectedId}"><b>${esc(v.name)}</b><span>${esc(v.desc)}</span></button>
+const READ_STYLES: { id: ReadStyle; name: string }[] = [
+  { id: 'vui', name: 'Vui' },
+  { id: 'am', name: 'Ấm áp' },
+  { id: 'tin', name: 'Bản tin' },
+];
+
+export interface ReadingOptions {
+  voiceId: string;
+  readStyle: ReadStyle;
+}
+
+// Phần chọn kiểu đọc + giọng đọc, dùng chung cho form gửi bài và form sửa bài. Chỉ hiện khi đã có lời nhắn
+export function bindReadingOptions(
+  root: HTMLElement,
+  textInput: HTMLTextAreaElement,
+  getVoices: () => Voice[],
+): { reset: (initial?: { voiceId: string | null; readStyle: ReadStyle | null }) => void; value: () => ReadingOptions; stopPreview: () => void } {
+  root.innerHTML = `
+    <div class="reading-in">
+      <fieldset class="field" data-styles>
+        <legend class="field-label">Kiểu đọc</legend>
+        <div class="chips">
+          ${READ_STYLES.map((s) => `<label><input type="radio" name="${root.id}-style" value="${s.id}" /><span>${s.name}</span></label>`).join('')}
+        </div>
+      </fieldset>
+      <div class="field">
+        <div class="field-row"><div class="field-label">Giọng đọc</div><span data-hint></span></div>
+        <div class="voices"></div>
+        <button class="more" type="button" data-more></button>
+      </div>
+    </div>
+  `;
+  const stylesEl = root.querySelector('[data-styles]') as HTMLElement;
+  const voicesEl = root.querySelector('.voices') as HTMLElement;
+  const hintEl = root.querySelector('[data-hint]') as HTMLElement;
+  const moreBtn = root.querySelector('[data-more]') as HTMLButtonElement;
+
+  let voiceId = '';
+  let showAll = false;
+  let audio: HTMLAudioElement | null = null;
+  let audioUrl = '';
+  let playingId = '';
+
+  const playButtons = () => voicesEl.querySelectorAll<HTMLButtonElement>('[data-play]');
+
+  const stopPreview = () => {
+    audio?.pause();
+    audio = null;
+    playingId = '';
+    if (audioUrl.startsWith('blob:')) URL.revokeObjectURL(audioUrl);
+    audioUrl = '';
+    playButtons().forEach((btn) => {
+      btn.textContent = '▶';
+    });
+  };
+
+  const preview = async (voice: Voice, btn: HTMLButtonElement) => {
+    const wasPlaying = playingId === voice.id;
+    stopPreview();
+    if (wasPlaying) return;
+    playingId = voice.id;
+    btn.textContent = '…';
+    try {
+      const url = await previewTts(textInput.value.trim() || DEFAULT_PREVIEW_TEXT, voice);
+      if (playingId !== voice.id) {
+        if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+        return; // đã bấm giọng khác hoặc đóng form trong lúc chờ
+      }
+      audioUrl = url;
+      audio = new Audio(url);
+      audio.onended = stopPreview;
+      btn.textContent = '■';
+      await audio.play();
+    } catch (err) {
+      if (playingId !== voice.id) return;
+      stopPreview();
+      toast(err instanceof Error ? err.message : 'Không phát được giọng đọc', 'err');
+    }
+  };
+
+  const markSelected = () => {
+    const selected = getVoices().find((v) => v.id === voiceId);
+    voicesEl.querySelectorAll<HTMLElement>('.voice-opt').forEach((opt) => {
+      const on = opt.dataset.id === voiceId;
+      opt.classList.toggle('on', on);
+      opt.querySelector('.voice-pick')?.setAttribute('aria-pressed', String(on));
+    });
+    // Giọng cơ bản (không có mẫu thu sẵn) không nhận kiểu đọc
+    stylesEl.hidden = !selected?.sampleUrl;
+  };
+
+  const renderVoices = () => {
+    const voices = getVoices();
+    const featured = voices.filter((v) => v.featured);
+    const canCollapse = featured.length > 0 && featured.length < voices.length;
+    const shown = canCollapse && !showAll ? featured : voices;
+    voicesEl.innerHTML = shown
+      .map(
+        (v) => `
+        <div class="voice-opt" data-id="${esc(v.id)}">
+          <button type="button" class="voice-pick"><b>${esc(v.name)}</b><span>${esc(v.desc)}</span></button>
           <button type="button" class="play-mini" data-play="${esc(v.id)}" aria-label="Nghe thử ${esc(v.name)}">▶</button>
         </div>
       `,
-    )
-    .join('');
+      )
+      .join('');
+    hintEl.textContent = voices.some((v) => v.sampleUrl) ? 'Bấm ▶ nghe giọng mẫu' : 'Bấm ▶ nghe thử';
+    moreBtn.hidden = !canCollapse || showAll;
+    moreBtn.textContent = `Xem thêm ${voices.length - featured.length} giọng`;
+    markSelected();
+  };
 
-  el.onclick = (e) => {
-    const target = e.target as HTMLElement | null;
-    if (!target) return;
+  const syncOpen = () => {
+    const open = textInput.value.trim() !== '' && getVoices().length > 0;
+    root.classList.toggle('open', open);
+    root.inert = !open;
+    if (!open) stopPreview();
+  };
+
+  voicesEl.onclick = (e) => {
+    const target = e.target as HTMLElement;
+    const id = target.closest<HTMLElement>('.voice-opt')?.dataset.id;
+    const voice = getVoices().find((v) => v.id === id);
+    if (!voice) return;
     const playBtn = target.closest<HTMLButtonElement>('[data-play]');
     if (playBtn) {
-      e.stopPropagation();
-      const voiceId = playBtn.dataset.play;
-      if (voiceId) onPreview(voiceId, playBtn);
+      void preview(voice, playBtn);
       return;
     }
-    const opt = target.closest<HTMLElement>('.voice-opt');
-    if (opt?.dataset.id) {
-      onPick(opt.dataset.id);
-    }
+    voiceId = voice.id;
+    markSelected();
   };
+
+  moreBtn.onclick = () => {
+    stopPreview();
+    showAll = true;
+    renderVoices();
+    voicesEl.querySelectorAll<HTMLElement>('.voice-pick')[getVoices().filter((v) => v.featured).length]?.focus();
+  };
+
+  textInput.addEventListener('input', syncOpen);
+
+  return {
+    reset: (initial) => {
+      stopPreview();
+      const voices = getVoices();
+      const wanted = initial ? initial.voiceId : voiceId;
+      const selected = voices.find((v) => v.id === wanted) ?? voices[0];
+      voiceId = selected?.id ?? '';
+      showAll = Boolean(selected && !selected.featured);
+      const checked = root.querySelector<HTMLInputElement>('input:checked')?.value;
+      const style = (initial ? initial.readStyle : checked) ?? READ_STYLES[0].id;
+      root.querySelectorAll<HTMLInputElement>('input[type="radio"]').forEach((input) => {
+        input.checked = input.value === style;
+      });
+      renderVoices();
+      syncOpen();
+    },
+    value: () => ({
+      voiceId,
+      readStyle: (root.querySelector<HTMLInputElement>('input:checked')?.value ?? READ_STYLES[0].id) as ReadStyle,
+    }),
+    stopPreview,
+  };
+}
+
+let dialogOpener: HTMLElement | null = null;
+
+// Mở hộp thoại: khoá cuộn và khoá phần nền, để phím Tab không đi ra sau hộp thoại
+export function openDialog(modal: HTMLElement): void {
+  dialogOpener = document.activeElement as HTMLElement | null;
+  document.documentElement.classList.add('modal-open');
+  document.querySelectorAll<HTMLElement>('.wrap').forEach((el) => {
+    el.inert = true;
+  });
+  modal.classList.add('show');
+}
+
+export function closeDialog(modal: HTMLElement): void {
+  if (!modal.classList.contains('show')) return;
+  modal.classList.remove('show');
+  document.documentElement.classList.remove('modal-open');
+  document.querySelectorAll<HTMLElement>('.wrap').forEach((el) => {
+    el.inert = false;
+  });
+  // Trả focus về nút đã mở hộp thoại, không kéo trang về đầu khi mở từ thanh thu gọn
+  const opener = dialogOpener?.isConnected ? dialogOpener : document.getElementById('openAdd');
+  opener?.focus({ preventScroll: true });
+}
+
+// Đóng bằng nút Huỷ, phím Esc hoặc bấm ra ngoài
+export function bindDialogClose(modal: HTMLElement, closeBtn: HTMLElement, close: () => void): void {
+  closeBtn.addEventListener('click', close);
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) close();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && modal.classList.contains('show')) close();
+  });
 }
 
 export function bindAddSongModal(opts: {
@@ -310,104 +554,33 @@ export function bindAddSongModal(opts: {
   const nameInput = document.getElementById('f-name') as HTMLInputElement;
   const textInput = document.getElementById('f-text') as HTMLTextAreaElement;
   const countEl = document.getElementById('count') as HTMLElement;
-  const voicesEl = document.getElementById('voices') as HTMLElement;
   const ytPreviewEl = document.getElementById('yt-preview') as HTMLElement;
   const formErrorEl = document.getElementById('form-error') as HTMLElement;
   const submitBtn = document.getElementById('submitAdd') as HTMLButtonElement;
 
-  let selectedVoiceId = '';
   let previewTimer: number | undefined;
   let previewSeq = 0;
-  let opener: HTMLElement | null = null;
-
-  let activeAudio: HTMLAudioElement | null = null;
-  let activeAudioUrl: string | null = null;
-  let activePlayBtn: HTMLButtonElement | null = null;
-
-  const stopPreviewAudio = () => {
-    if (activeAudio) {
-      activeAudio.pause();
-      activeAudio = null;
-    }
-    if (activeAudioUrl) {
-      URL.revokeObjectURL(activeAudioUrl);
-      activeAudioUrl = null;
-    }
-    if (activePlayBtn) {
-      activePlayBtn.textContent = '▶';
-      activePlayBtn = null;
-    }
-  };
-
-  const handleVoicePreview = async (voiceId: string, btn: HTMLButtonElement) => {
-    if (activePlayBtn === btn && activeAudio) {
-      stopPreviewAudio();
-      return;
-    }
-    stopPreviewAudio();
-    btn.disabled = true;
-    btn.textContent = '…';
-    try {
-      const text = textInput.value.trim() || DEFAULT_PREVIEW_TEXT;
-      const voice = opts.getVoices().find((v) => v.id === voiceId);
-      if (!voice) return;
-      const url = await previewTts(text, voice);
-      const audio = new Audio(url);
-      activeAudio = audio;
-      activeAudioUrl = url;
-      activePlayBtn = btn;
-      btn.textContent = '■';
-      audio.onended = stopPreviewAudio;
-      audio.onerror = stopPreviewAudio;
-      await audio.play();
-    } catch (err) {
-      stopPreviewAudio();
-      btn.textContent = '▶';
-      toast(err instanceof Error ? err.message : 'Không phát được giọng đọc', 'err');
-    } finally {
-      btn.disabled = false;
-    }
-  };
-
-  const syncVoices = () => {
-    const voices = opts.getVoices();
-    if (voices.length === 0) {
-      voicesEl.innerHTML = '';
-      return;
-    }
-    if (!voices.some((v) => v.id === selectedVoiceId)) {
-      selectedVoiceId = voices[0].id;
-    }
-    renderVoicePicker(
-      voicesEl,
-      voices,
-      selectedVoiceId,
-      (id) => {
-        selectedVoiceId = id;
-        syncVoices();
-      },
-      handleVoicePreview,
-    );
-  };
+  const reading = bindReadingOptions(
+    document.getElementById('f-reading') as HTMLElement,
+    textInput,
+    opts.getVoices,
+  );
 
   const open = () => {
-    opener = document.activeElement as HTMLElement | null;
     const savedName = localStorage.getItem(NAME_STORAGE_KEY);
     if (savedName && !nameInput.value) {
       nameInput.value = savedName;
     }
     formErrorEl.textContent = '';
     countEl.textContent = `${textInput.value.length}/300`;
-    syncVoices();
-    modal.classList.add('show');
+    reading.reset();
+    openDialog(modal);
     urlInput.focus();
   };
 
   const close = () => {
-    stopPreviewAudio();
-    modal.classList.remove('show');
-    // Trả focus về nút đã mở hộp thoại, không kéo trang về đầu khi mở từ thanh thu gọn
-    (opener?.isConnected ? opener : openBtn).focus({ preventScroll: true });
+    reading.stopPreview();
+    closeDialog(modal);
   };
 
   // Phát lại từ trang chung: điền sẵn link, người gửi tự nhập tên và lời nhắn mới
@@ -419,13 +592,7 @@ export function bindAddSongModal(opts: {
   };
 
   openBtn.onclick = open;
-  closeBtn.onclick = close;
-  modal.onclick = (e) => {
-    if (e.target === modal) close();
-  };
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && modal.classList.contains('show')) close();
-  });
+  bindDialogClose(modal, closeBtn, close);
 
   textInput.oninput = () => {
     countEl.textContent = `${textInput.value.length}/300`;
@@ -452,7 +619,7 @@ export function bindAddSongModal(opts: {
         ytPreviewEl.innerHTML = `
           <div class="preview-yt">
             <div class="thumb"${thumbStyle}></div>
-            <div><b>${esc(info.title)}</b><div class="voice">Đã nhận ra bài này</div></div>
+            <div><b>${esc(cleanTitle(info.title))}</b><div class="voice">Đã nhận ra bài này</div></div>
           </div>
         `;
       } catch (err) {
@@ -474,6 +641,7 @@ export function bindAddSongModal(opts: {
       return;
     }
 
+    const { voiceId, readStyle } = reading.value();
     submitBtn.disabled = true;
     const submitLabel = submitBtn.textContent;
     submitBtn.textContent = podcastText ? 'Đang tạo giọng đọc…' : 'Đang gửi…';
@@ -481,7 +649,7 @@ export function bindAddSongModal(opts: {
       const song = await addSong({
         url,
         requesterName,
-        ...(podcastText ? { podcastText, voiceId: selectedVoiceId || undefined } : {}),
+        ...(podcastText ? { podcastText, readStyle, voiceId: voiceId || undefined } : {}),
       });
       localStorage.setItem(NAME_STORAGE_KEY, requesterName);
       urlInput.value = '';
@@ -489,7 +657,7 @@ export function bindAddSongModal(opts: {
       countEl.textContent = '0/300';
       ytPreviewEl.innerHTML = '';
       close();
-      toast(voiceNotice(song, selectedVoiceId) ?? 'Đã gửi vào hàng chờ', 'ok');
+      toast(voiceNotice(song, voiceId) ?? 'Đã gửi vào hàng chờ', 'ok');
       opts.onAdded();
     } catch (err) {
       formErrorEl.textContent = err instanceof Error ? err.message : 'Không thể thêm bài.';

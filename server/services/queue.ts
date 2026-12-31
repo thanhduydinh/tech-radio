@@ -3,6 +3,9 @@ import { z } from 'zod';
 import {
   LIMITS,
   type NextBody,
+  type PlayPhase,
+  type ProgressBody,
+  type ReadStyle,
   type SongDTO,
   type StateDTO,
   type UpdateSongBody,
@@ -10,8 +13,10 @@ import {
 import { prisma } from '../db.js';
 import { env } from '../env.js';
 import { hashIp } from '../lib/auth.js';
+import { fetchVocalStart } from '../lib/lyrics.js';
 import { fetchOembed, HttpError, parseYoutubeId } from '../lib/youtube.js';
-import { synthesize } from '../tts/index.js';
+import { DEFAULT_READ_STYLE, synthesize } from '../tts/index.js';
+import { ANONYMOUS_NAME, buildSpeechText } from '../tts/script.js';
 import { DEFAULT_VOICE_ID, findVoice } from '../tts/voices.js';
 
 // Select tường minh để không kéo cột podcastAudio (Bytes nặng) và ipHash ở các truy vấn danh sách
@@ -25,6 +30,9 @@ const SONG_SELECT = {
   podcastText: true,
   voiceId: true,
   podcastMime: true,
+  readStyle: true,
+  durationSec: true,
+  vocalStartSec: true,
   status: true,
   position: true,
   errorReason: true,
@@ -35,7 +43,10 @@ const SONG_SELECT = {
 
 type SongRow = Prisma.SongGetPayload<{ select: typeof SONG_SELECT }>;
 
-const ANONYMOUS_NAME = 'Ẩn danh';
+const readStyleSchema = z.enum(['vui', 'am', 'tin']) satisfies z.ZodType<ReadStyle>;
+
+// Bài vừa lên sóng: chờ máy loa báo vị trí mới
+const NO_PROGRESS = { phase: null, positionSec: null, positionAt: null };
 
 const addSongSchema = z.object({
   url: z.string().trim().min(1, 'Link YouTube không được để trống'),
@@ -51,6 +62,7 @@ const addSongSchema = z.object({
     .max(LIMITS.podcastText, `Lời nhắn tối đa ${LIMITS.podcastText} ký tự`)
     .optional(),
   voiceId: z.string().trim().min(1).optional(),
+  readStyle: readStyleSchema.optional(),
 });
 
 const updateSongSchema = z.object({
@@ -67,6 +79,13 @@ const updateSongSchema = z.object({
     ])
     .optional(),
   voiceId: z.string().trim().min(1).optional(),
+  readStyle: readStyleSchema.optional(),
+  vocalStartSec: z
+    .number()
+    .min(0, 'Giây bắt đầu hát từ 0 đến 120')
+    .max(120, 'Giây bắt đầu hát từ 0 đến 120')
+    .nullable()
+    .optional(),
 });
 
 // Đảm bảo có dòng PlayerState (id = 1) rồi KHOÁ nó cho tới hết transaction (SELECT … FOR UPDATE).
@@ -90,6 +109,9 @@ function toDTO(song: SongRow): SongDTO {
     podcastText: song.podcastText,
     voiceId: song.voiceId,
     voiceName: song.voiceId ? (findVoice(song.voiceId)?.name ?? null) : null,
+    readStyle: song.readStyle as ReadStyle | null,
+    durationSec: song.durationSec,
+    vocalStartSec: song.vocalStartSec,
     podcastUrl:
       song.podcastMime != null ? `/api/songs/${song.id}/podcast?v=${song.updatedAt.getTime()}` : null,
     status: song.status,
@@ -115,6 +137,7 @@ export async function getState(): Promise<StateDTO> {
     mode: 'STOPPED' as const,
     currentSongId: null,
     startedAt: null,
+    ...NO_PROGRESS,
     version: 0,
   };
   const todayStart = getStartOfTodayVN();
@@ -148,6 +171,9 @@ export async function getState(): Promise<StateDTO> {
       mode: state.mode,
       currentSongId: state.currentSongId,
       startedAt: state.startedAt ? state.startedAt.toISOString() : null,
+      phase: state.phase as PlayPhase | null,
+      positionSec: state.positionSec,
+      positionAt: state.positionAt ? state.positionAt.toISOString() : null,
     },
     current: current ? toDTO(current) : null,
     queue: queue.map(toDTO),
@@ -184,7 +210,7 @@ async function enqueue(
   await tx.playerState.update({
     where: { id: 1 },
     data: shouldPlayNow
-      ? { currentSongId: song.id, startedAt: new Date(), version: { increment: 1 } }
+      ? { currentSongId: song.id, startedAt: new Date(), ...NO_PROGRESS, version: { increment: 1 } }
       : { version: { increment: 1 } },
   });
 
@@ -231,7 +257,14 @@ export async function addSong(body: unknown, ip: string): Promise<SongDTO> {
 
   // Gọi mạng (YouTube oEmbed & TTS) NGOÀI transaction để không giữ lock DB lâu khi mạng chậm
   const preview = await fetchOembed(youtubeId);
-  const tts = podcastText && voiceId ? await synthesize(podcastText, voiceId) : null;
+  const readStyle = podcastText ? (parsed.readStyle ?? DEFAULT_READ_STYLE) : null;
+  const [tts, vocalStartSec] =
+    podcastText && voiceId && readStyle
+      ? await Promise.all([
+          synthesize(buildSpeechText(podcastText, parsed.requesterName), voiceId, readStyle),
+          fetchVocalStart(preview.title),
+        ])
+      : [null, null];
 
   // Dùng $transaction + tăng PlayerState.version để các client polling phát hiện thay đổi đồng bộ
   const created = await prisma.$transaction(async (tx) => {
@@ -248,6 +281,8 @@ export async function addSong(body: unknown, ip: string): Promise<SongDTO> {
           voiceId: tts?.voiceId ?? null,
           podcastAudio: tts ? new Uint8Array(tts.audio) : null,
           podcastMime: tts ? tts.mime : null,
+          readStyle,
+          vocalStartSec,
           ipHash,
         },
         select: SONG_SELECT,
@@ -296,6 +331,7 @@ export async function start(): Promise<StateDTO> {
     const state = await lockState(tx);
     let currentSongId = state.currentSongId;
     let startedAt = state.startedAt;
+    let progress: Prisma.PlayerStateUpdateInput = {};
 
     if (currentSongId == null) {
       const firstQueued = await tx.song.findFirst({
@@ -310,7 +346,10 @@ export async function start(): Promise<StateDTO> {
         });
         currentSongId = firstQueued.id;
         startedAt = new Date();
+        progress = NO_PROGRESS;
       }
+    } else if (state.mode !== 'PLAYING' && state.positionAt) {
+      progress = { positionAt: new Date() }; // phát tiếp từ chỗ đã tạm dừng
     }
 
     await tx.playerState.update({
@@ -319,6 +358,7 @@ export async function start(): Promise<StateDTO> {
         mode: 'PLAYING',
         currentSongId,
         startedAt,
+        ...progress,
         version: { increment: 1 },
       },
     });
@@ -329,11 +369,21 @@ export async function start(): Promise<StateDTO> {
 
 export async function pause(): Promise<StateDTO> {
   await prisma.$transaction(async (tx) => {
-    await lockState(tx);
+    const state = await lockState(tx);
+    const now = new Date();
+    // Chốt vị trí lúc tạm dừng để đồng hồ trên trang chung đứng yên đúng chỗ
+    const progress =
+      state.mode === 'PLAYING' && state.positionSec !== null && state.positionAt
+        ? {
+            positionSec: state.positionSec + (now.getTime() - state.positionAt.getTime()) / 1000,
+            positionAt: now,
+          }
+        : {};
     await tx.playerState.update({
       where: { id: 1 },
       data: {
         mode: 'PAUSED',
+        ...progress,
         version: { increment: 1 },
       },
     });
@@ -376,6 +426,7 @@ export async function next(body: NextBody): Promise<StateDTO> {
         data: {
           currentSongId: nextQueued.id,
           startedAt: now,
+          ...NO_PROGRESS,
           version: { increment: 1 },
         },
       });
@@ -385,6 +436,7 @@ export async function next(body: NextBody): Promise<StateDTO> {
         data: {
           currentSongId: null,
           startedAt: null,
+          ...NO_PROGRESS,
           version: { increment: 1 },
         },
       });
@@ -392,6 +444,31 @@ export async function next(body: NextBody): Promise<StateDTO> {
   });
 
   return getState();
+}
+
+// Máy loa báo đang đọc lời nhắn hay đang phát nhạc, tới giây thứ mấy
+export async function reportProgress(body: ProgressBody): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    const state = await lockState(tx);
+    // Báo muộn của bài vừa hết thì bỏ qua
+    if (state.currentSongId !== body.currentSongId) return;
+
+    if (body.durationSec !== null) {
+      await tx.song.update({
+        where: { id: body.currentSongId },
+        data: { durationSec: Math.round(body.durationSec) },
+      });
+    }
+    await tx.playerState.update({
+      where: { id: 1 },
+      data: {
+        phase: body.phase,
+        positionSec: body.positionSec,
+        positionAt: new Date(),
+        version: { increment: 1 },
+      },
+    });
+  });
 }
 
 export async function updateSong(id: string, body: UpdateSongBody): Promise<SongDTO> {
@@ -419,25 +496,39 @@ export async function updateSong(id: string, body: UpdateSongBody): Promise<Song
     ? (parsed.voiceId ?? (findVoice(existing.voiceId) ? existing.voiceId : null) ?? DEFAULT_VOICE_ID)
     : null;
 
+  const nextStyle = (parsed.readStyle ?? existing.readStyle ?? DEFAULT_READ_STYLE) as ReadStyle;
+  const nextName = parsed.requesterName ?? existing.requesterName;
+
   const needsSynthesize =
     nextPodcastText != null &&
     (nextPodcastText !== existing.podcastText ||
       nextVoiceId !== existing.voiceId ||
+      nextStyle !== (existing.readStyle ?? DEFAULT_READ_STYLE) ||
+      nextName !== existing.requesterName || // tên nằm trong câu dẫn
       existing.podcastMime == null);
 
-  // Tổng hợp giọng đọc ngoài transaction để tránh giữ lock DB khi gọi Google TTS
-  const tts =
+  // Tổng hợp giọng đọc ngoài transaction để tránh giữ lock DB khi gọi mạng
+  const needsVocalStart =
+    parsed.vocalStartSec === undefined && nextPodcastText != null && existing.podcastText == null;
+  const [tts, foundVocalStart] = await Promise.all([
     needsSynthesize && nextPodcastText && nextVoiceId
-      ? await synthesize(nextPodcastText, nextVoiceId)
-      : null;
+      ? synthesize(buildSpeechText(nextPodcastText, nextName), nextVoiceId, nextStyle)
+      : null,
+    needsVocalStart ? fetchVocalStart(existing.title) : null,
+  ]);
 
   const updated = await prisma.$transaction(async (tx) => {
     await lockState(tx);
 
     const data: Prisma.SongUpdateInput = {
-      requesterName: parsed.requesterName ?? existing.requesterName,
+      requesterName: nextName,
       podcastText: nextPodcastText,
       voiceId: tts?.voiceId ?? nextVoiceId,
+      readStyle: nextPodcastText == null ? null : nextStyle,
+      vocalStartSec:
+        parsed.vocalStartSec !== undefined
+          ? parsed.vocalStartSec
+          : (existing.vocalStartSec ?? foundVocalStart),
     };
 
     if (nextPodcastText == null) {

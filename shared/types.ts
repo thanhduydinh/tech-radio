@@ -1,11 +1,14 @@
 export type SongStatus = 'QUEUED' | 'PLAYING' | 'PLAYED' | 'SKIPPED' | 'ERROR';
 export type PlayerMode = 'STOPPED' | 'PLAYING' | 'PAUSED';
+export type ReadStyle = 'vui' | 'am' | 'tin'; // kiểu đọc lời nhắn: vui · ấm áp · bản tin
+export type PlayPhase = 'podcast' | 'song';
 
 export interface Voice {
   id: string;
   name: string;
   desc: string;
   gender: 'female' | 'male';
+  featured?: boolean; // hiện trước, giọng còn lại nằm trong «Xem thêm»
   sampleUrl?: string; // mẫu thu sẵn để nghe thử; không có thì tạo tiếng trực tiếp
 }
 
@@ -19,6 +22,9 @@ export interface SongDTO {
   podcastText: string | null;
   voiceId: string | null;
   voiceName: string | null;
+  readStyle: ReadStyle | null;
+  durationSec: number | null;
+  vocalStartSec: number | null; // giây ca sĩ bắt đầu hát, null = chưa biết
   podcastUrl: string | null; // `/api/songs/<id>/podcast?v=<updatedAt ms>` hoặc null
   status: SongStatus;
   position: number;
@@ -33,6 +39,9 @@ export interface StateDTO {
     mode: PlayerMode;
     currentSongId: string | null;
     startedAt: string | null;
+    phase: PlayPhase | null; // null = máy loa chưa báo
+    positionSec: number | null; // vị trí NHẠC tại thời điểm positionAt
+    positionAt: string | null;
   };
   current: SongDTO | null;
   queue: SongDTO[];
@@ -44,6 +53,7 @@ export interface AddSongBody {
   requesterName?: string; // để trống ⇒ 'Ẩn danh'
   podcastText?: string;
   voiceId?: string;
+  readStyle?: ReadStyle;
 }
 
 export interface YoutubePreviewDTO {
@@ -63,6 +73,15 @@ export interface UpdateSongBody {
   requesterName?: string;
   podcastText?: string | null;
   voiceId?: string;
+  readStyle?: ReadStyle;
+  vocalStartSec?: number | null; // null = tự tính
+}
+
+export interface ProgressBody {
+  currentSongId: string;
+  phase: PlayPhase;
+  positionSec: number;
+  durationSec: number | null;
 }
 
 export interface ApiError {

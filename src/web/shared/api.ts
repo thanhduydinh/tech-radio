@@ -2,6 +2,7 @@ import type {
   AddSongBody,
   ApiError,
   NextBody,
+  ProgressBody,
   SongDTO,
   StateDTO,
   UpdateSongBody,
@@ -91,6 +92,10 @@ export async function previewTts(text: string, voice: Voice): Promise<string> {
 
 export function adminLogin(password: string): Promise<{ token: string }> {
   return request<{ token: string }>('POST', '/api/admin/login', { password });
+}
+
+export function playerProgress(body: ProgressBody): Promise<void> {
+  return request<void>('POST', '/api/admin/player/progress', body);
 }
 
 export function playerStart(): Promise<StateDTO> {

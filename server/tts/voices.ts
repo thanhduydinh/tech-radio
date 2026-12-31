@@ -3,17 +3,17 @@ import { env } from '../env.js';
 
 const GEMINI_PREFIX = 'gemini-';
 
-// Tên sau "gemini-" là tên giọng của Google
+// Phần sau "gemini-" trong id là tên giọng của Google, `name` là tên hiển thị
 const GEMINI_VOICES: Voice[] = (
   [
-    { id: 'gemini-Sulafat', name: 'Sulafat', desc: 'Nữ · ấm', gender: 'female' },
-    { id: 'gemini-Vindemiatrix', name: 'Vindemiatrix', desc: 'Nữ · dịu', gender: 'female' },
-    { id: 'gemini-Achernar', name: 'Achernar', desc: 'Nữ · mềm', gender: 'female' },
-    { id: 'gemini-Algieba', name: 'Algieba', desc: 'Nam · mượt', gender: 'male' },
-    { id: 'gemini-Achird', name: 'Achird', desc: 'Nam · thân thiện', gender: 'male' },
-    { id: 'gemini-Charon', name: 'Charon', desc: 'Nam · dẫn chương trình', gender: 'male' },
+    { id: 'gemini-Sulafat', name: 'Thu Hà', desc: 'Nữ · ấm', gender: 'female', featured: true },
+    { id: 'gemini-Vindemiatrix', name: 'Mai Anh', desc: 'Nữ · dịu', gender: 'female', featured: true },
+    { id: 'gemini-Achird', name: 'Quang Huy', desc: 'Nam · thân thiện', gender: 'male', featured: true },
+    { id: 'gemini-Charon', name: 'Đức Long', desc: 'Nam · dẫn chương trình', gender: 'male', featured: true },
+    { id: 'gemini-Achernar', name: 'Ngọc Lan', desc: 'Nữ · mềm', gender: 'female' },
+    { id: 'gemini-Algieba', name: 'Minh Quân', desc: 'Nam · mượt', gender: 'male' },
   ] satisfies Voice[]
-).map((v) => ({ ...v, sampleUrl: `/voices/${v.name}.wav` }));
+).map((v) => ({ ...v, sampleUrl: `/voices/${v.id.slice(GEMINI_PREFIX.length)}.wav` }));
 
 const EDGE_VOICES: Voice[] = [
   { id: 'vi-VN-HoaiMyNeural', name: 'Hoài My', desc: 'Nữ · cơ bản', gender: 'female' },

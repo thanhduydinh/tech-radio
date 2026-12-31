@@ -7,27 +7,29 @@ import {
   getVoices,
   playerNext,
   playerPause,
+  playerProgress,
   playerStart,
-  previewTts,
   reorder,
   replaySong,
   updateSong,
 } from '../shared/api';
 import {
   bindAddSongModal,
+  bindDialogClose,
   bindMini,
-  fmtElapsed,
+  bindReadingOptions,
+  closeDialog,
+  openDialog,
   renderDial,
   renderNow,
   renderRows,
-  renderVoicePicker,
+  tickClock,
   toast,
   voiceNotice,
 } from '../shared/ui';
 import { RadioPlayer } from './player';
 
 const TOKEN_KEY = 'techRadioToken';
-const DEFAULT_PREVIEW_TEXT = 'Xin chào cả team';
 
 const loginView = document.getElementById('login') as HTMLElement;
 const adminApp = document.getElementById('adminApp') as HTMLElement;
@@ -41,6 +43,7 @@ const btnStart = document.getElementById('btnStart') as HTMLButtonElement;
 const btnPause = document.getElementById('btnPause') as HTMLButtonElement;
 const btnSkip = document.getElementById('btnSkip') as HTMLButtonElement;
 const podVolInput = document.getElementById('podVol') as HTMLInputElement;
+const songVolInput = document.getElementById('songVol') as HTMLInputElement;
 const playerStatusEl = document.getElementById('playerStatus') as HTMLElement;
 const podcastAudio = document.getElementById('podcast') as HTMLAudioElement;
 
@@ -52,7 +55,7 @@ const editModal = document.getElementById('editModal') as HTMLElement;
 const editNameInput = document.getElementById('e-name') as HTMLInputElement;
 const editTextInput = document.getElementById('e-text') as HTMLTextAreaElement;
 const editCountEl = document.getElementById('e-count') as HTMLElement;
-const editVoicesEl = document.getElementById('e-voices') as HTMLElement;
+const editVocalInput = document.getElementById('e-vocal') as HTMLInputElement;
 const editErrorEl = document.getElementById('edit-error') as HTMLElement;
 const closeEditBtn = document.getElementById('closeEdit') as HTMLButtonElement;
 const saveEditBtn = document.getElementById('saveEdit') as HTMLButtonElement;
@@ -69,25 +72,12 @@ let clockTimer: number | undefined;
 let draggingId: string | null = null;
 
 let editingSongId: string | null = null;
-let editingVoiceId = '';
-let previewAudio: HTMLAudioElement | null = null;
-let previewAudioUrl: string | null = null;
-let previewPlayBtn: HTMLButtonElement | null = null;
 
-function stopEditPreview(): void {
-  if (previewAudio) {
-    previewAudio.pause();
-    previewAudio = null;
-  }
-  if (previewAudioUrl) {
-    URL.revokeObjectURL(previewAudioUrl);
-    previewAudioUrl = null;
-  }
-  if (previewPlayBtn) {
-    previewPlayBtn.textContent = '▶';
-    previewPlayBtn = null;
-  }
-}
+const editReading = bindReadingOptions(
+  document.getElementById('e-reading') as HTMLElement,
+  editTextInput,
+  () => voices,
+);
 
 function updatePlayerStatus(state: StateDTO | null): void {
   if (!state) {
@@ -138,11 +128,22 @@ const player = new RadioPlayer(
   () => {
     updatePlayerStatus(currentState);
   },
+  ({ songId, ...progress }) => {
+    // Chỉ để trang chung hiện đúng đồng hồ ⇒ báo lỗi cũng không được làm gián đoạn nhạc
+    playerProgress({ currentSongId: songId, ...progress })
+      .then(() => refresh())
+      .catch(() => {});
+  },
 );
 
 podVolInput.value = String(player.getPodcastVolume());
 podVolInput.addEventListener('input', () => {
   player.setPodcastVolume(Number(podVolInput.value));
+});
+
+songVolInput.value = String(player.getSongVolume());
+songVolInput.addEventListener('input', () => {
+  player.setSongVolume(Number(songVolInput.value));
 });
 
 function showLoginView(message = ''): void {
@@ -165,7 +166,7 @@ function handleAdminError(err: unknown): boolean {
   return false;
 }
 
-function renderList(state: StateDTO): void {
+function renderList(state: StateDTO, enter = false): void {
   tabQueueBtn.textContent = `Sắp lên sóng (${state.queue.length})`;
   tabPlayedBtn.textContent = `Lịch sử phát (${state.played.length})`;
   tabQueueBtn.classList.toggle('on', activeTab === 'queue');
@@ -173,7 +174,7 @@ function renderList(state: StateDTO): void {
 
   if (draggingId) return;
   const list = activeTab === 'queue' ? state.queue : state.played;
-  renderRows(rowsEl, list, { admin: true, tab: activeTab });
+  renderRows(rowsEl, list, { admin: true, tab: activeTab, enter });
 }
 
 function applyState(state: StateDTO, skipPlayerSync = false): void {
@@ -214,6 +215,8 @@ function applyState(state: StateDTO, skipPlayerSync = false): void {
 async function refresh(force = false): Promise<void> {
   try {
     const state = await getState();
+    // Câu trả lời cũ về muộn hơn bản đang có thì bỏ, không thì loa phát lại bài vừa hết
+    if (currentState && state.version < currentState.version) return;
     if (!force && currentState && state.version === currentState.version) {
       return;
     }
@@ -240,12 +243,7 @@ function startPolling(): void {
   stopPolling();
   schedulePoll();
   clockTimer = window.setInterval(() => {
-    if (currentState?.player.mode === 'PLAYING' && currentState.player.startedAt) {
-      const elapsedEl = nowEl.querySelector<HTMLElement>('[data-elapsed]');
-      if (elapsedEl) {
-        elapsedEl.textContent = fmtElapsed(currentState.player.startedAt);
-      }
-    }
+    if (currentState) tickClock(nowEl, dialEl, currentState);
   }, 1000);
 }
 
@@ -305,6 +303,7 @@ pwInput.addEventListener('keydown', (e) => {
 
 btnStart.addEventListener('click', async () => {
   unlocked = true;
+  player.unlock();
   btnStart.disabled = true;
   try {
     const prevMode = lastMode;
@@ -356,12 +355,12 @@ btnSkip.addEventListener('click', async () => {
 
 tabQueueBtn.addEventListener('click', () => {
   activeTab = 'queue';
-  if (currentState) renderList(currentState);
+  if (currentState) renderList(currentState, true);
 });
 
 tabPlayedBtn.addEventListener('click', () => {
   activeTab = 'played';
-  if (currentState) renderList(currentState);
+  if (currentState) renderList(currentState, true);
 });
 
 document.addEventListener('visibilitychange', () => {
@@ -441,82 +440,28 @@ rowsEl.addEventListener('dragend', () => {
 });
 
 // Edit & Delete actions
-async function handleEditPreview(voiceId: string, btn: HTMLButtonElement): Promise<void> {
-  if (previewPlayBtn === btn && previewAudio) {
-    stopEditPreview();
-    return;
-  }
-  stopEditPreview();
-  btn.disabled = true;
-  btn.textContent = '…';
-  try {
-    const text = editTextInput.value.trim() || DEFAULT_PREVIEW_TEXT;
-    const voice = voices.find((v) => v.id === voiceId);
-    if (!voice) return;
-    const url = await previewTts(text, voice);
-    const audio = new Audio(url);
-    previewAudio = audio;
-    previewAudioUrl = url;
-    previewPlayBtn = btn;
-    btn.textContent = '■';
-    audio.onended = stopEditPreview;
-    audio.onerror = stopEditPreview;
-    await audio.play();
-  } catch (err) {
-    stopEditPreview();
-    btn.textContent = '▶';
-    toast(err instanceof Error ? err.message : 'Không phát được giọng đọc', 'err');
-  } finally {
-    btn.disabled = false;
-  }
-}
-
-function syncEditVoices(): void {
-  if (voices.length === 0) {
-    editVoicesEl.innerHTML = '';
-    return;
-  }
-  if (!voices.some((v) => v.id === editingVoiceId)) {
-    editingVoiceId = voices[0].id;
-  }
-  renderVoicePicker(
-    editVoicesEl,
-    voices,
-    editingVoiceId,
-    (id) => {
-      editingVoiceId = id;
-      syncEditVoices();
-    },
-    (voiceId, btn) => {
-      void handleEditPreview(voiceId, btn);
-    },
-  );
-}
-
 function openEditModal(song: SongDTO): void {
   editingSongId = song.id;
   editNameInput.value = song.requesterName;
   editTextInput.value = song.podcastText ?? '';
   editCountEl.textContent = `${editTextInput.value.length}/300`;
-  editingVoiceId = song.voiceId ?? voices[0]?.id ?? '';
+  editVocalInput.value = song.vocalStartSec === null ? '' : String(song.vocalStartSec);
   editErrorEl.textContent = '';
-  syncEditVoices();
-  editModal.classList.add('show');
+  editReading.reset(song);
+  openDialog(editModal);
+  editTextInput.focus();
 }
 
 function closeEditModal(): void {
-  stopEditPreview();
+  editReading.stopPreview();
   editingSongId = null;
-  editModal.classList.remove('show');
+  closeDialog(editModal);
 }
 
 editTextInput.addEventListener('input', () => {
   editCountEl.textContent = `${editTextInput.value.length}/300`;
 });
-closeEditBtn.addEventListener('click', closeEditModal);
-editModal.addEventListener('click', (e) => {
-  if (e.target === editModal) closeEditModal();
-});
+bindDialogClose(editModal, closeEditBtn, closeEditModal);
 
 saveEditBtn.addEventListener('click', async () => {
   if (!editingSongId) return;
@@ -524,16 +469,26 @@ saveEditBtn.addEventListener('click', async () => {
   const requesterName = editNameInput.value.trim();
   const podcastText = editTextInput.value.trim();
 
+  const { voiceId, readStyle } = editReading.value();
+  const vocalStartSec = editVocalInput.value.trim() === '' ? null : Number(editVocalInput.value);
+  if (!editVocalInput.checkValidity()) {
+    editErrorEl.textContent = 'Giây bắt đầu hát là số từ 0 đến 120.';
+    return;
+  }
+  const previous = currentState?.queue.find((song) => song.id === editingSongId);
+
   saveEditBtn.disabled = true;
   try {
     const song = await updateSong(editingSongId, {
       requesterName,
       podcastText: podcastText || null,
-      ...(podcastText && editingVoiceId ? { voiceId: editingVoiceId } : {}),
+      ...(podcastText && voiceId ? { voiceId, readStyle } : {}),
+      // Không đổi thì không gửi, để server còn tự tra mốc khi vừa thêm lời nhắn
+      ...(vocalStartSec !== (previous?.vocalStartSec ?? null) ? { vocalStartSec } : {}),
     });
     closeEditModal();
     await refresh(true);
-    toast((podcastText && voiceNotice(song, editingVoiceId)) || 'Đã cập nhật', 'ok');
+    toast((podcastText && voiceNotice(song, voiceId)) || 'Đã cập nhật', 'ok');
   } catch (err) {
     if (!handleAdminError(err)) {
       editErrorEl.textContent = err instanceof Error ? err.message : 'Không thể cập nhật bài.';

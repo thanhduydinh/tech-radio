@@ -1,3 +1,4 @@
+import type { ReadStyle } from '../../shared/types.js';
 import { env } from '../env.js';
 import { HttpError } from '../lib/youtube.js';
 import { edgeSynthesize } from './edge.js';
@@ -5,6 +6,8 @@ import { geminiSynthesize } from './gemini.js';
 import { googleTranslateSynthesize } from './gtranslate.js';
 import { mockSynthesize } from './mock.js';
 import { edgeVoiceFor, findVoice, geminiVoiceName, GOOGLE_VOICE } from './voices.js';
+
+export const DEFAULT_READ_STYLE: ReadStyle = 'vui';
 
 interface Speech {
   audio: Buffer;
@@ -20,7 +23,11 @@ function requireVoice(voiceId: string) {
   return voice;
 }
 
-export async function synthesize(text: string, voiceId: string): Promise<Speech> {
+export async function synthesize(
+  text: string,
+  voiceId: string,
+  style: ReadStyle = DEFAULT_READ_STYLE,
+): Promise<Speech> {
   const voice = requireVoice(voiceId);
 
   if (env.TTS_PROVIDER === 'mock') {
@@ -30,7 +37,7 @@ export async function synthesize(text: string, voiceId: string): Promise<Speech>
   const geminiName = geminiVoiceName(voice);
   if (geminiName && env.GEMINI_API_KEY) {
     try {
-      const audio = await geminiSynthesize(text, geminiName, env.GEMINI_API_KEY);
+      const audio = await geminiSynthesize(text, geminiName, env.GEMINI_API_KEY, style);
       return { audio, mime: 'audio/wav', voiceId };
     } catch (err) {
       console.warn('[tts] Gemini lỗi ⇒ dùng giọng Edge:', err instanceof Error ? err.message : err);
