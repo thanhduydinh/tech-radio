@@ -20,6 +20,9 @@ import {
   bindReadingOptions,
   closeDialog,
   openDialog,
+  clearArt,
+  preloadArt,
+  renderArt,
   renderDial,
   renderLoadError,
   renderLoading,
@@ -48,6 +51,7 @@ const btnSkip = document.getElementById('btnSkip') as HTMLButtonElement;
 const podVolInput = document.getElementById('podVol') as HTMLInputElement;
 const songVolInput = document.getElementById('songVol') as HTMLInputElement;
 const playerStatusEl = document.getElementById('playerStatus') as HTMLElement;
+const coverEl = document.getElementById('ytCover') as HTMLElement;
 const podcastAudio = document.getElementById('podcast') as HTMLAudioElement;
 
 const tabQueueBtn = document.getElementById('tab-queue') as HTMLButtonElement;
@@ -93,25 +97,59 @@ function updatePlayerStatus(state: StateDTO): void {
     !state.current || mode === 'STOPPED' ? 'Hết bài — thêm bài là phát tiếp' : '';
 }
 
+const COVER_TIMEOUT_MS = 8000;
+let coverTimer: number | undefined;
+
+// Khung YouTube còn giữ hình bài cũ tới khi video mới chạy (lời nhắn dài thì cả chục giây) ⇒ che bằng ảnh bài mới
+function coverWith(song: SongDTO | undefined): void {
+  window.clearTimeout(coverTimer);
+  if (!song) return;
+  if (!coverEl.classList.contains('show')) clearArt(coverEl);
+  renderArt(coverEl, song);
+  coverEl.classList.add('show');
+}
+
+function uncover(): void {
+  window.clearTimeout(coverTimer);
+  coverEl.classList.remove('show');
+}
+
+function playSong(song: SongDTO): void {
+  coverWith(song);
+  player.play(song);
+}
+
+function stopPlayer(): void {
+  uncover();
+  player.stop();
+}
+
 const player = new RadioPlayer(
   podcastAudio,
   async (currentSongId, result, errorReason) => {
+    coverWith(currentState?.queue[0]);
     try {
       const state = await playerNext({ currentSongId, result, errorReason });
       if (state.current && state.player.mode === 'PLAYING') {
-        player.play(state.current);
+        playSong(state.current);
       } else {
-        player.stop();
+        stopPlayer();
       }
       applyState(state, true);
       if (!state.current) {
         playerStatusEl.textContent = 'Hết bài — thêm bài là phát tiếp';
       }
     } catch (err) {
+      uncover();
       handleAdminError(err);
     }
   },
-  undefined,
+  () => {
+    // Trình duyệt chặn tự phát hoặc mạng quá chậm ⇒ để lộ trình phát cho người trực bấm
+    window.clearTimeout(coverTimer);
+    coverTimer = window.setTimeout(uncover, COVER_TIMEOUT_MS);
+  },
+  uncover,
   ({ songId, ...progress }) => {
     // Chỉ để trang chung hiện đúng đồng hồ ⇒ báo lỗi cũng không được làm gián đoạn nhạc
     playerProgress({ currentSongId: songId, ...progress })
@@ -134,7 +172,7 @@ function showLoginView(message = ''): void {
   stopPolling();
   unlocked = false;
   lastMode = 'STOPPED';
-  player.stop();
+  stopPlayer();
   loginError.textContent = message;
   loginView.style.display = '';
   adminApp.style.display = 'none';
@@ -170,7 +208,7 @@ function applyState(state: StateDTO, skipPlayerSync = false): void {
   if (!skipPlayerSync && unlocked) {
     if (state.player.mode === 'PLAYING' && state.current) {
       if (state.current.id !== player.getCurrentId()) {
-        player.play(state.current);
+        playSong(state.current);
       } else if (prevMode === 'PAUSED') {
         player.resume();
       }
@@ -183,13 +221,14 @@ function applyState(state: StateDTO, skipPlayerSync = false): void {
         player.pause();
       }
     } else if (player.getCurrentId() !== null) {
-      player.stop();
+      stopPlayer();
     }
   }
 
   renderNow(nowEl, state);
   renderDial(dialEl, state);
   renderMini(state);
+  preloadArt(state.queue[0]);
   renderList(state, isFirst);
   updatePlayerStatus(state);
 
@@ -302,10 +341,10 @@ btnStart.addEventListener('click', async () => {
       if (player.getCurrentId() === state.current.id && prevMode === 'PAUSED') {
         player.resume();
       } else {
-        player.play(state.current);
+        playSong(state.current);
       }
     } else {
-      player.stop();
+      stopPlayer();
     }
     applyState(state, true);
   } catch (err) {
@@ -335,17 +374,19 @@ btnSkip.addEventListener('click', async () => {
   const current = currentState?.current;
   if (!current) return;
   btnSkip.disabled = true;
+  if (unlocked && lastMode === 'PLAYING') coverWith(currentState?.queue[0]);
   setBusy(btnSkip, true);
   try {
     const state = await playerNext({ currentSongId: current.id, result: 'SKIPPED' });
     if (unlocked && state.player.mode === 'PLAYING' && state.current) {
-      player.play(state.current);
+      playSong(state.current);
     } else {
-      player.stop();
+      stopPlayer();
     }
     applyState(state, true);
   } catch (err) {
     btnSkip.disabled = false;
+    uncover();
     handleAdminError(err);
   } finally {
     setBusy(btnSkip, false);

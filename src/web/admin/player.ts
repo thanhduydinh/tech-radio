@@ -78,7 +78,8 @@ export class RadioPlayer {
   constructor(
     private audio: HTMLAudioElement,
     private onFinished: FinishedCallback,
-    private onPhaseChange?: (phase: PlayerPhase) => void,
+    private onMusicLoad?: () => void, // vừa ra lệnh tải video
+    private onMusicStart?: () => void, // video bắt đầu chạy
     private onProgress?: (progress: PlayerProgress) => void,
   ) {
     this.audio.volume = this.voiceVolume / 100;
@@ -88,7 +89,6 @@ export class RadioPlayer {
 
   private setPhase(phase: PlayerPhase): void {
     this.phase = phase;
-    this.onPhaseChange?.(phase);
   }
 
   // Gọi ngay trong lúc người dùng bấm nút: trình duyệt chỉ cho phép mở âm thanh lúc đó.
@@ -165,6 +165,7 @@ export class RadioPlayer {
       this.applyMusicVolume();
       const first = !this.musicPlaying;
       this.musicPlaying = true;
+      if (first) this.onMusicStart?.();
       if (this.phase === 'podcast' && !this.voiceStarted) this.scheduleVoice(this.voiceDelayMs);
       if (first || this.hasDrifted()) this.report();
     } else if (state === YT_ENDED && this.musicPlaying) {
@@ -289,6 +290,7 @@ export class RadioPlayer {
     this.pendingVideoId = null;
     this.applyMusicVolume();
     this.yt.loadVideoById(youtubeId);
+    this.onMusicLoad?.();
   }
 
   private startSongPhase(): void {

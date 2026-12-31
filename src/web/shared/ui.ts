@@ -243,18 +243,37 @@ export function tickClock(nowEl: HTMLElement, dialEl: HTMLElement, state: StateD
 
 const ART_FADE_MS = 300;
 
-// Tải ảnh xong mới thay và cho mờ dần sang, để khung không nháy đen giữa hai bài
-function setArt(el: HTMLElement, song: SongDTO | null): void {
+const artUrl = (youtubeId: string) => `https://i.ytimg.com/vi/${encodeURIComponent(youtubeId)}/hqdefault.jpg`;
+
+let preloaded: HTMLImageElement | null = null; // giữ tham chiếu để trình duyệt không bỏ ảnh khỏi bộ nhớ
+
+// Tải sẵn ảnh bài kế tiếp, để lúc chuyển bài ảnh hiện cùng lúc với tên bài
+export function preloadArt(song: SongDTO | undefined): void {
+  if (!song) return;
+  const url = artUrl(song.youtubeId);
+  if (preloaded?.src === url) return;
+  preloaded = new Image();
+  preloaded.src = url;
+}
+
+export function clearArt(el: HTMLElement): void {
+  el.dataset.video = '';
+  el.classList.remove('art-loading');
+  el.replaceChildren();
+}
+
+// Ảnh bài đang phát; không có bài thì để trống (mặt loa là lưới chấm).
+// Ảnh có sẵn thì mờ dần sang, chưa có thì bỏ ngay ảnh cũ và hiện dải sáng: không bao giờ để ảnh bài cũ cạnh tên bài mới
+export function renderArt(el: HTMLElement, song: SongDTO | null): void {
   const videoId = song?.youtubeId ?? '';
   if ((el.dataset.video ?? '') === videoId) return;
-  el.dataset.video = videoId;
-  el.classList.toggle('art-loading', videoId !== '' && !el.querySelector('.art-layer'));
   if (!videoId) {
-    el.replaceChildren();
+    clearArt(el);
     return;
   }
+  el.dataset.video = videoId;
 
-  const url = `https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/hqdefault.jpg`;
+  const url = artUrl(videoId);
   const image = new Image();
   image.onload = () => {
     if (el.dataset.video !== videoId) return; // đã sang bài khác trong lúc tải
@@ -275,11 +294,8 @@ function setArt(el: HTMLElement, song: SongDTO | null): void {
     el.replaceChildren();
   };
   image.src = url;
-}
-
-// Mặt loa ở trang chung: có bài thì hiện ảnh bài đó, không thì là lưới chấm
-export function renderArt(el: HTMLElement, state: StateDTO): void {
-  setArt(el, state.current);
+  el.classList.toggle('art-loading', !image.complete);
+  if (!image.complete) el.replaceChildren();
 }
 
 // Thanh thu gọn ghim trên cùng khi đã cuộn qua radio. Trình phát YouTube không bị di chuyển nên nhạc không ngắt
@@ -314,7 +330,7 @@ export function bindMini(): (state: StateDTO) => void {
 
   return (state) => {
     const song = state.current;
-    setArt(art, song);
+    renderArt(art, song);
     songEl.innerHTML = song
       ? `<b>${titleHtml(song)}</b><span>${modeText(state)} · ${esc(song.requesterName)} gửi</span>`
       : '<b>Chưa phát bài nào</b>';
