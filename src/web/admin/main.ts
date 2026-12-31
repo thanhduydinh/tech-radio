@@ -268,7 +268,7 @@ function startPolling(): void {
   stopPolling();
   schedulePoll();
   clockTimer = window.setInterval(() => {
-    if (currentState) tickClock(nowEl, dialEl, currentState);
+    if (currentState) tickClock(dialEl, currentState);
   }, 1000);
 }
 

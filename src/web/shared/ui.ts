@@ -75,12 +75,6 @@ function isReading(state: StateDTO): boolean {
   return Boolean(state.current?.podcastText) && state.player.phase === 'podcast';
 }
 
-// Bài đang ở giây thứ mấy; máy loa chưa báo thì ước lượng từ lúc bài lên sóng
-function elapsedSec(state: StateDTO): number {
-  const { startedAt } = state.player;
-  return currentPosition(state.player) ?? (startedAt ? (Date.now() - new Date(startedAt).getTime()) / 1000 : 0);
-}
-
 const LONG_MESSAGE = 120; // dài hơn thì dùng chữ nhỏ để vừa khung cố định
 
 export function renderNow(el: HTMLElement, state: StateDTO): void {
@@ -109,13 +103,12 @@ export function renderNow(el: HTMLElement, state: StateDTO): void {
     return;
   }
 
-  const clock = playing || state.player.positionAt ? `<span data-elapsed>${fmtDuration(elapsedSec(state))}</span>` : '';
   const quoteHtml = message
     ? `<div class="quote"><p title="${esc(message)}">“${esc(message)}”</p>${song.voiceName ? `<small>Giọng ${esc(song.voiceName)}</small>` : ''}</div>`
     : '';
 
   el.innerHTML = `
-    <div class="display-head"><span>${modeText(state)}</span>${clock}</div>
+    <div class="display-head"><span>${modeText(state)}</span></div>
     <div>
       <h2 title="${esc(song.title)}">${titleHtml(song)}</h2>
       <div class="by">${senderLine(song)}</div>
@@ -124,8 +117,8 @@ export function renderNow(el: HTMLElement, state: StateDTO): void {
   `;
 }
 
-const EQ_BARS = 64;
-const EQ_BARS_NARROW = 24; // khớp phần ẩn bớt cột trong styles.css
+const EQ_BARS = 96;
+const EQ_BARS_NARROW = 40; // khớp phần ẩn bớt cột trong styles.css
 const narrowScreen = window.matchMedia('(max-width: 860px)');
 
 // Nhịp mô phỏng: iframe YouTube không cho đọc âm thanh. Chỉ dựng cột 1 lần để cột không giật mỗi khi có dữ liệu mới
@@ -138,7 +131,7 @@ function ensureEq(el: HTMLElement, count: number): void {
     const bar = document.createElement('i');
     bar.style.setProperty('--k', String(k));
     bar.style.height = `${45 + ((k * 29) % 55)}%`;
-    bar.style.animationDuration = `${(0.42 + ((k * 37) % 11) / 18).toFixed(2)}s`;
+    bar.style.animationDuration = `${(0.7 + ((k * 37) % 11) / 18).toFixed(2)}s`;
     bar.style.animationDelay = `-${(((k * 53) % 17) / 10).toFixed(1)}s`;
     eq.appendChild(bar);
   }
@@ -148,6 +141,29 @@ function ensureEq(el: HTMLElement, count: number): void {
 function modeText(state: StateDTO): string {
   if (!state.current) return 'Chưa phát';
   return state.player.mode === 'PLAYING' ? 'Đang phát' : 'Tạm dừng';
+}
+
+// Dáng sóng chỉ để trang trí nhưng cố định theo từng bài: cùng một bài thì lần nào cũng ra cùng một dáng. Trả về %
+function waveHeights(seed: string, count: number): number[] {
+  let hash = 7;
+  for (const ch of seed) hash = (hash * 31 + ch.charCodeAt(0)) % 9973;
+  const phase = hash / 100;
+  return Array.from({ length: count }, (_, k) => {
+    const swell = Math.abs(Math.sin(k * 0.09 + phase) * Math.cos(k * 0.23 + phase * 2));
+    const noise = ((k * 29 + hash) % 23) / 23;
+    return Math.round(24 + 52 * swell + 20 * noise);
+  });
+}
+
+function drawWave(el: HTMLElement, song: SongDTO | null): void {
+  el.classList.toggle('has-song', song !== null);
+  const seed = song?.youtubeId ?? '';
+  if (!seed || el.dataset.wave === seed) return;
+  el.dataset.wave = seed;
+  const bars = el.querySelectorAll<HTMLElement>('.eq i');
+  waveHeights(seed, bars.length).forEach((height, k) => {
+    bars[k].style.height = `${height}%`;
+  });
 }
 
 function ensureDialInfo(el: HTMLElement): HTMLElement {
@@ -178,7 +194,7 @@ export function renderLoading(nowEl: HTMLElement, dialEl: HTMLElement, rowsEl: H
   `;
   ensureEq(dialEl, EQ_BARS);
   dialEl.classList.add('loading');
-  ensureDialInfo(dialEl).innerHTML = '<span class="dial-mode">Đang tải…</span>';
+  ensureDialInfo(dialEl).innerHTML = '<span class="dial-note">Đang tải…</span>';
   rowsEl.innerHTML = SKELETON_ROW.repeat(3);
 }
 
@@ -190,8 +206,8 @@ export function renderLoadError(nowEl: HTMLElement, dialEl: HTMLElement, rowsEl:
       <div class="by">Trang sẽ tự thử lại sau ít giây.</div>
     </div>
   `;
-  dialEl.classList.remove('loading');
-  ensureDialInfo(dialEl).innerHTML = '<span class="dial-mode">Mất kết nối</span>';
+  dialEl.classList.remove('loading', 'has-song');
+  ensureDialInfo(dialEl).innerHTML = '<span class="dial-note">Mất kết nối</span>';
   rowsEl.innerHTML = '<tr class="empty"><td colspan="5">Chưa tải được danh sách.</td></tr>';
 }
 
@@ -199,10 +215,10 @@ export function renderLoadError(nowEl: HTMLElement, dialEl: HTMLElement, rowsEl:
 export function renderDial(el: HTMLElement, state: StateDTO): void {
   ensureEq(el, EQ_BARS);
   el.classList.remove('loading');
-  const info = ensureDialInfo(el);
+  drawWave(el, state.current);
   const next = state.queue[0];
-  info.innerHTML = `
-    <span class="dial-mode">${modeText(state)}</span>
+  ensureDialInfo(el).innerHTML = `
+    <span class="dial-time" data-elapsed></span>
     <span class="dial-next">${next ? `<span>Kế tiếp</span> ${titleHtml(next)}` : ''}</span>
     <span class="dial-left" data-left></span>
   `;
@@ -221,24 +237,28 @@ export function renderDial(el: HTMLElement, state: StateDTO): void {
 
 function tickDial(el: HTMLElement, state: StateDTO): void {
   const bars = el.querySelectorAll('.eq i');
+  const elapsed = el.querySelector<HTMLElement>('[data-elapsed]');
   const left = el.querySelector<HTMLElement>('[data-left]');
   const duration = state.current?.durationSec;
   const position = currentPosition(state.player);
   const known = Boolean(duration) && position !== null;
-  const progress = known ? Math.min(1, position! / duration!) : 1;
+  const at = known ? Math.min(position!, duration!) : 0;
   const visible = narrowScreen.matches ? EQ_BARS_NARROW : EQ_BARS;
+  const played = known ? Math.ceil((at / duration!) * visible) : 0;
+  const liveFrom = played - (narrowScreen.matches ? 4 : 8);
 
   el.classList.toggle('timed', known);
-  bars.forEach((bar, k) => bar.classList.toggle('rest', known && k / visible >= progress));
-  if (left) left.textContent = known ? `còn ${fmtDuration(duration! - position!)}` : '';
+  bars.forEach((bar, k) => {
+    bar.classList.toggle('rest', state.current !== null && k >= played);
+    bar.classList.toggle('live', k < played && k >= liveFrom);
+  });
+  if (elapsed) elapsed.textContent = known ? fmtDuration(at) : '';
+  if (left) left.textContent = known ? `còn ${fmtDuration(duration! - at)}` : '';
 }
 
 // Gọi mỗi giây: chỉ đổi chữ và class, không dựng lại DOM
-export function tickClock(nowEl: HTMLElement, dialEl: HTMLElement, state: StateDTO): void {
-  if (!state.current || state.player.mode !== 'PLAYING') return;
-  const elapsedEl = nowEl.querySelector<HTMLElement>('[data-elapsed]');
-  if (elapsedEl) elapsedEl.textContent = fmtDuration(elapsedSec(state));
-  tickDial(dialEl, state);
+export function tickClock(dialEl: HTMLElement, state: StateDTO): void {
+  if (state.current && state.player.mode === 'PLAYING') tickDial(dialEl, state);
 }
 
 const ART_FADE_MS = 300;

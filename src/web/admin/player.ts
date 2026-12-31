@@ -407,10 +407,6 @@ export class RadioPlayer {
     return this.currentSong?.id ?? null;
   }
 
-  getPhase(): PlayerPhase {
-    return this.phase;
-  }
-
   getPodcastVolume(): number {
     return this.voiceVolume;
   }

@@ -110,19 +110,24 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .quote.read + .by { margin: 0; }
 .quote small { font-size: 14px; color: var(--screen-muted); white-space: nowrap; }
 
-/* Cột sóng, kiêm thanh thời gian: cột đã phát màu cam, cột chưa phát màu tối */
+/* Sóng đối xứng, kiêm thanh thời gian: phần đã phát màu cam, chưa phát màu tối */
 .dial { background: var(--screen); color: var(--screen-text); border-radius: 16px; padding: 16px 22px 14px; min-width: 0; min-height: 126px; }
-.eq { position: relative; display: flex; align-items: flex-end; gap: 5px; height: 64px; }
-.eq i { flex: 1; min-width: 0; border-radius: 2px 2px 0 0; background: var(--orange); transform: scaleY(.06); transform-origin: bottom; }
-/* Đã biết thời lượng thì cột giữ nguyên chiều cao, kể cả lúc tạm dừng */
-.timed .eq i { transform: none; }
+.eq { position: relative; display: flex; align-items: center; gap: 3px; height: 64px; }
+.eq i { flex: 1; min-width: 0; border-radius: 3px; background: var(--orange); transform: scaleY(.06); transition: height .4s var(--ease); }
+.has-song .eq i { transform: none; }
 .eq i.rest { background: var(--unplayed); }
-.on-air .eq i:not(.rest) { animation: beat 1s ease-in-out infinite alternate; }
-@keyframes beat { 0% { transform: scaleY(.12); } 30% { transform: scaleY(.7); } 55% { transform: scaleY(.3); } 100% { transform: scaleY(1); } }
+/* Chỉ vài cột ngay chỗ đang phát nhúc nhích; chưa biết thời lượng thì cả dải nhấp nhô nhẹ */
+.on-air .dial .eq i.live { animation: pulse 1s ease-in-out infinite alternate; }
+.on-air .dial:not(.timed) .eq i { animation: pulse 1s ease-in-out infinite alternate; }
+.on-air .mini-eq .eq i { animation: beat 1s ease-in-out infinite alternate; }
+@keyframes pulse { from { transform: scaleY(.6); } to { transform: scaleY(1); } }
+@keyframes beat { 0% { transform: scaleY(.2); } 30% { transform: scaleY(.7); } 55% { transform: scaleY(.35); } 100% { transform: scaleY(1); } }
 /* Vạch báo lúc bắt đầu hát */
 .vocal-mark { position: absolute; top: -6px; bottom: 0; width: 2px; background: var(--screen-text); }
 .dial-info { display: flex; gap: 28px; margin-top: 8px; white-space: nowrap; }
-.dial-mode { color: var(--orange-text); }
+.dial-note, .dial-time { color: var(--orange-text); }
+.dial-time { font-family: var(--mono); }
+.dial-time:empty { display: none; }
 .dial-next { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .dial-next span { color: var(--screen-muted); }
 .dial-left { font-family: var(--mono); color: var(--screen-muted); }
@@ -309,7 +314,7 @@ legend { padding: 0; }
 .dial.loading .eq i { background: var(--unplayed); }
 @media (prefers-reduced-motion: no-preference) {
   /* !important: nhịp riêng từng cột nằm ở inline style */
-  .dial.loading .eq i { animation: tune 1.6s ease-in-out infinite !important; animation-delay: calc(var(--k) * 40ms) !important; }
+  .dial.loading .eq i { animation: tune 1.6s ease-in-out infinite !important; animation-delay: calc(var(--k) * 20ms) !important; }
 }
 @keyframes tune { 0%, 60%, 100% { transform: scaleY(.06); } 30% { transform: scaleY(.5); } }
 
@@ -364,8 +369,8 @@ body:not(.is-admin) .mini { view-transition-name: mini; }
   .wrap { padding: 16px 16px 40px; }
   .radio { padding: 16px; gap: 16px; border-radius: 24px; }
   .name { font-size: 48px; }
-  .eq { height: 48px; gap: 4px; }
-  .dial .eq i:nth-child(n + 25) { display: none; }
+  .eq { height: 48px; gap: 2px; }
+  .dial .eq i:nth-child(n + 41) { display: none; }
   :root { --mini-h: 54px; }
   .mini-in { padding: 8px 16px; gap: 10px; }
   .mini-name, .mini-eq { display: none; }

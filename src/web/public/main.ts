@@ -138,7 +138,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 window.setInterval(() => {
-  if (currentState) tickClock(nowEl, dialEl, currentState);
+  if (currentState) tickClock(dialEl, currentState);
 }, 1000);
 
 const addModal = bindAddSongModal({
