@@ -4,7 +4,7 @@ Trang phát nhạc YouTube theo yêu cầu cho Team Tech, có giọng đọc AI 
 
 ## Mục đích
 
-- **Trang chung (`/`)**: mọi người vào xem bài đang phát, hàng chờ, lịch sử phát trong ngày, và bấm **Gửi bài** (dán link YouTube, nhập lời nhắn, chọn giọng đọc và nghe thử trực tiếp). Không cần đăng nhập.
+- **Trang chung (`/`)**: mọi người vào xem bài đang phát, hàng chờ, lịch sử phát trong ngày, và bấm **Thêm bài** (dán link YouTube, nhập lời nhắn, chọn giọng đọc và nghe thử trực tiếp). Không cần đăng nhập.
 - **Trang máy loa (`/admin`)**: bảo vệ bằng mật khẩu (`ADMIN_PASSWORD`). Chỉ máy cắm loa mở trang này để phát âm thanh thật: AI đọc lời nhắn trên nhạc dạo, đọc xong nhạc to dần, hết bài tự sang bài kế tiếp; hỗ trợ Bắt đầu / Tạm dừng / Bỏ qua, kéo thả đổi thứ tự, sửa lời nhắn/giọng/kiểu đọc/giây bắt đầu hát, xoá bài.
 
 ## Chạy local

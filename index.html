@@ -19,19 +19,21 @@
       <div class="thumb" id="miniArt" aria-hidden="true"></div>
       <button class="mini-song" id="miniSong" type="button" title="Lên đầu trang"></button>
       <div class="mini-eq" id="miniEq" aria-hidden="true"></div>
-      <button class="btn sm primary" data-proxy="openAdd" type="button">Gửi bài</button>
+      <button class="btn sm primary" data-proxy="openAdd" type="button">Thêm bài</button>
     </div>
   </div>
 
   <section class="radio" aria-label="Đài phát">
-    <h1 class="name">Tech Radio</h1>
-    <div class="radio-top">
-      <div class="speaker" id="speaker" aria-hidden="true"></div>
-      <div class="display" id="now"></div>
+    <div class="radio-head">
+      <h1 class="name">Tech Radio</h1>
+      <button class="btn primary add" id="openAdd" type="button">Thêm bài</button>
     </div>
-    <div class="radio-bottom">
+    <div class="screen">
+      <div class="radio-top">
+        <div class="speaker" id="speaker" aria-hidden="true"></div>
+        <div class="display" id="now"></div>
+      </div>
       <div class="dial" id="dial"></div>
-      <button class="knob" id="openAdd" type="button">Gửi bài</button>
     </div>
   </section>
 
@@ -57,7 +59,7 @@
 
 <div class="backdrop" id="addModal">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="add-title">
-    <h2 id="add-title">Gửi bài</h2>
+    <h2 id="add-title">Thêm bài</h2>
     <div class="modal-body">
       <div class="field">
         <label for="f-url">Link YouTube</label>
@@ -78,7 +80,7 @@
     <div class="modal-foot">
       <div class="err-msg" role="alert" id="form-error"></div>
       <button class="btn" id="closeAdd" type="button">Huỷ</button>
-      <button class="btn primary" id="submitAdd" type="button">Gửi bài</button>
+      <button class="btn primary" id="submitAdd" type="button">Thêm bài</button>
     </div>
   </div>
 </div>

@@ -32,7 +32,7 @@
       <div class="mini-eq" id="miniEq" aria-hidden="true"></div>
       <button class="btn sm" id="miniPlay" data-proxy="btnStart" type="button">Phát</button>
       <button class="btn sm" data-proxy="btnSkip" type="button">Bỏ qua</button>
-      <button class="btn sm primary" data-proxy="openAdd" type="button">Gửi bài</button>
+      <button class="btn sm primary" data-proxy="openAdd" type="button">Thêm bài</button>
     </div>
   </div>
 
@@ -40,26 +40,32 @@
     <div class="radio-head">
       <h1 class="name">Tech Radio</h1>
       <span class="player-status" id="playerStatus" role="status"></span>
+      <button class="btn primary add" id="openAdd" type="button">Thêm bài</button>
     </div>
-    <div class="radio-top">
-      <div class="speaker video"><div id="yt"></div><div class="art-cover" id="ytCover" aria-hidden="true"></div></div>
-      <div class="display" id="now"></div>
-    </div>
-    <div class="radio-bottom">
+    <div class="screen">
+      <div class="radio-top">
+        <div class="speaker video"><div id="yt"></div><div class="art-cover" id="ytCover" aria-hidden="true"></div></div>
+        <div class="display" id="now"></div>
+      </div>
       <div class="dial" id="dial"></div>
-      <button class="knob" id="openAdd" type="button">Gửi bài</button>
     </div>
     <div class="controls">
-      <button class="btn primary" id="btnStart" type="button">Bắt đầu phát</button>
-      <button class="btn" id="btnPause" type="button">Tạm dừng</button>
-      <button class="btn" id="btnSkip" type="button">Bỏ qua</button>
-      <label class="vol" for="podVol">
-        Âm lượng lời nhắn
-        <input id="podVol" type="range" min="0" max="100" value="80" />
+      <button class="btn primary round" id="btnStart" type="button" aria-label="Bắt đầu phát" title="Bắt đầu phát">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l11-6.8a.8.8 0 0 0 0-1.4l-11-6.8a.8.8 0 0 0-1.2.7z" /></svg>
+      </button>
+      <button class="btn primary round" id="btnPause" type="button" aria-label="Tạm dừng" title="Tạm dừng" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4.4" height="14" rx="1.2" /><rect x="13.6" y="5" width="4.4" height="14" rx="1.2" /></svg>
+      </button>
+      <button class="btn round" id="btnSkip" type="button" aria-label="Bỏ qua bài này" title="Bỏ qua bài này">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.8v12.4a.8.8 0 0 0 1.2.7l9.3-6.2a.8.8 0 0 0 0-1.4L6.2 5.1A.8.8 0 0 0 5 5.8z" /><rect x="16.8" y="5" width="2.8" height="14" rx="1.2" /></svg>
+      </button>
+      <label class="vol first" for="podVol">
+        Lời nhắn
+        <input id="podVol" type="range" min="0" max="100" value="80" aria-label="Âm lượng lời nhắn" />
       </label>
       <label class="vol" for="songVol">
-        Âm lượng nhạc
-        <input id="songVol" type="range" min="0" max="100" value="100" />
+        Nhạc
+        <input id="songVol" type="range" min="0" max="100" value="100" aria-label="Âm lượng nhạc" />
       </label>
       <audio id="podcast" preload="auto"></audio>
     </div>
@@ -87,7 +93,7 @@
 
 <div class="backdrop" id="addModal">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="add-title">
-    <h2 id="add-title">Gửi bài</h2>
+    <h2 id="add-title">Thêm bài</h2>
     <div class="modal-body">
       <div class="field">
         <label for="f-url">Link YouTube</label>
@@ -108,7 +114,7 @@
     <div class="modal-foot">
       <div class="err-msg" role="alert" id="form-error"></div>
       <button class="btn" id="closeAdd" type="button">Huỷ</button>
-      <button class="btn primary" id="submitAdd" type="button">Gửi bài</button>
+      <button class="btn primary" id="submitAdd" type="button">Thêm bài</button>
     </div>
   </div>
 </div>
