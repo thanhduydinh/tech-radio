@@ -13,6 +13,8 @@
   --unplayed: #5a4231;
   --mini-h: 63px;
   --ease: cubic-bezier(.22, 1, .36, 1);
+  --skel: var(--grille);
+  --skel-shine: #f9faf8;
   --mono: "JetBrains Mono", ui-monospace, monospace;
 }
 
@@ -104,7 +106,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .quote small { font-size: 14px; color: var(--screen-muted); white-space: nowrap; }
 
 /* Cột sóng, kiêm thanh thời gian: cột đã phát màu cam, cột chưa phát màu tối */
-.dial { background: var(--screen); color: var(--screen-text); border-radius: 16px; padding: 16px 22px 14px; min-width: 0; }
+.dial { background: var(--screen); color: var(--screen-text); border-radius: 16px; padding: 16px 22px 14px; min-width: 0; min-height: 126px; }
 .eq { position: relative; display: flex; align-items: flex-end; gap: 5px; height: 64px; }
 .eq i { flex: 1; min-width: 0; border-radius: 2px 2px 0 0; background: var(--orange); transform: scaleY(.06); transform-origin: bottom; }
 /* Đã biết thời lượng thì cột giữ nguyên chiều cao, kể cả lúc tạm dừng */
@@ -177,7 +179,8 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .mini .btn { flex: none; }
 
 /* Danh sách */
-.list { margin-top: 32px; }
+/* Luôn cao đủ một màn hình để danh sách ngắn vẫn cuộn tới lúc radio thu nhỏ */
+.list { margin-top: 32px; min-height: calc(100vh - var(--mini-h)); }
 /* Dính dưới thanh thu gọn; đường kẻ chỉ hiện khi đang dính */
 .tabs {
   position: sticky;
@@ -263,6 +266,50 @@ legend { padding: 0; }
 .modal-foot .btn { flex: none; }
 .err-msg { min-height: 20px; color: var(--danger); font-size: 15px; }
 
+/* Đang tải: khối mờ có dải sáng chạy ngang, và vòng quay trên nút */
+.skel, .art-loading::after {
+  background: linear-gradient(100deg, var(--skel) 35%, var(--skel-shine) 50%, var(--skel) 65%) 0 0 / 200% 100%;
+  animation: shine 1.4s linear infinite;
+}
+.skel { height: 16px; border-radius: 6px; }
+.thumb.skel { height: auto; }
+@keyframes shine { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+.display, .speaker { --skel: #262a28; --skel-shine: #3b413e; }
+.art-loading::after { content: ""; position: absolute; inset: 0; }
+.skel-title { display: grid; gap: 12px; }
+.skel-title .skel { width: 80%; height: 30px; }
+.skel-title .skel:nth-child(2) { width: 55%; }
+.skel-title .skel:last-child { width: 40%; height: 16px; }
+.skel-row { --skel: #b9bfb7; --skel-shine: #d6dad4; }
+.skel-row .song > div:last-child { flex: 1; display: grid; gap: 10px; }
+.skel-row .skel.short { width: 45%; }
+.skel-row .col-msg .skel { width: 60%; }
+.preview-yt > div:last-child { flex: 1; min-width: 0; }
+.preview-yt .skel:not(.thumb) { width: 70%; margin: 4px 0; }
+
+.spin::before {
+  content: "";
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: 8px;
+  vertical-align: -.15em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin .7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.play-mini.spin::before { margin: 0; }
+.btn.spin:disabled { opacity: 1; cursor: progress; }
+
+.dial.loading .eq i { background: var(--unplayed); }
+@media (prefers-reduced-motion: no-preference) {
+  /* !important: nhịp riêng từng cột nằm ở inline style */
+  .dial.loading .eq i { animation: tune 1.6s ease-in-out infinite !important; animation-delay: calc(var(--k) * 40ms) !important; }
+}
+@keyframes tune { 0%, 60%, 100% { transform: scaleY(.06); } 30% { transform: scaleY(.5); } }
+
 /* Đăng nhập */
 .login { width: min(400px, calc(100% - 40px)); margin: 80px auto; padding: 28px; background: var(--shell); border: 2px solid var(--ink); border-radius: 24px; }
 .login h1 { margin: 0; font-size: 26px; }
@@ -327,7 +374,7 @@ body:not(.is-admin) .mini { view-transition-name: mini; }
   .quote.read.long { font-size: 16px; }
   .quote.read.long p { -webkit-line-clamp: 5; }
   .radio-bottom { gap: 16px; }
-  .dial { padding: 14px 16px 12px; }
+  .dial { padding: 14px 16px 12px; min-height: 106px; }
   .dial-info { gap: 8px; justify-content: space-between; }
   .dial-next { display: none; }
   .knob { width: 92px; height: 92px; font-size: 16px; }
