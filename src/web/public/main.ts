@@ -5,6 +5,7 @@ import {
   bindAddSongModal,
   bindMini,
   prefersReducedMotion,
+  preloadArt,
   renderArt,
   renderDial,
   renderLoadError,
@@ -54,7 +55,8 @@ function setTab(nextTab: 'queue' | 'played'): void {
 
 function renderState(state: StateDTO, enter: boolean): void {
   renderNow(nowEl, state);
-  renderArt(speakerEl, state);
+  renderArt(speakerEl, state.current);
+  preloadArt(state.queue[0]);
   renderDial(dialEl, state);
   renderMini(state);
   updateTabCounts(state);
@@ -136,7 +138,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 window.setInterval(() => {
-  if (currentState) tickClock(nowEl, dialEl, currentState);
+  if (currentState) tickClock(dialEl, currentState);
 }, 1000);
 
 const addModal = bindAddSongModal({
