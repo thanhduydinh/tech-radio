@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Tech Radio — Admin</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-  <meta name="theme-color" content="#f3f3f3" />
+  <meta name="theme-color" content="#2a2a2a" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700&family=JetBrains+Mono:wght@400;700&display=swap" />
@@ -101,10 +101,12 @@
       <button class="modal-x" id="closeAdd" type="button" aria-label="Đóng" title="Đóng"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
     </div>
     <div class="modal-body">
-      <div class="field pick-song">
+      <div class="field">
         <label for="f-url">Link YouTube</label>
-        <input id="f-url" type="url" placeholder="Dán link YouTube vào đây" />
-        <div id="yt-preview" aria-live="polite"></div>
+        <div class="pick">
+          <input id="f-url" type="url" placeholder="Dán link YouTube vào đây" />
+          <div id="yt-preview" aria-live="polite"></div>
+        </div>
       </div>
       <div class="field">
         <label for="f-name">Tên bạn <span class="optional">(không bắt buộc)</span></label>
